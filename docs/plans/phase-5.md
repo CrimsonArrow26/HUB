@@ -9,7 +9,7 @@
 
 ### Task 2, parallel: command join
 **Files:** `src/cli/agent.ts`, tests
-**Produces:** `hub agent room|inbox|send|tasks|claim|submit|check|block|run|output`, with `--json`
+**Produces:** `hub agent room|inbox|send|tasks|claim|plan|note|submit|check|block|run|output`, with `--json`
 
 - [ ] `an agent finishes a task using only commands`
 - [ ] `message text comes from stdin or a file, so quotes and line breaks survive`
@@ -29,6 +29,8 @@
 - [ ] `message to a joined session shows "Waiting for you to prompt it"`
 - [ ] `silent session's lease expires and the task reopens`
 - [ ] `joined agents are always labelled Own permissions`
+
+- [ ] `joined session cannot claim building work while another agent has the turn`
 
 ### Task 5: live check
 - [ ] One IDE session through MCP and one command-only session each complete a task. Freebuff too, if the owner installs it.

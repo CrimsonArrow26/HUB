@@ -52,6 +52,8 @@ One subagent per task, in order. Tests use temporary databases and an injected c
 - [x] `requested changes reopen the task and message the builder`
 - [x] `dependency that is missing or in another room is refused`. Replaces `dependency cycle is refused`: a task can depend only on tasks that already exist, and dependencies can't be edited, so a cycle can't be made
 
+> Changed 2026-12-26, built with Task 5: planner stage, several roles per agent, no `role` on tasks. `docs/protocol.md` is current; the Task 3 and 4 signatures above are not.
+
 ### Task 5: server and MCP
 **Files:** `src/server/{http,mcp,main}.ts`, `tests/{http,mcp}.test.ts`
 **Consumes:** everything above

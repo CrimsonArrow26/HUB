@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 02:51 - One shared folder, planner first, shared notes, usage limits
+- **Asked:** no separate work folder per agent, but a turn file so one agent edits while others read; `decisions.md`, `risks.md` and similar files with each entry signed by agent and time; a terminal per working agent; planner before builder; usage limits of all agents
+- **Changed:** new `docs/coordination.md`; design, protocol, agents and security docs, Phase 1 to 8 plans and `CLAUDE.md` updated to match
+- **Checked:** Claude and Codex usage limits seen in saved real output; `agy usage` run and shows weekly and 5-hour limits. Docs only, so no build was run
+- **Problems:** ACP has no field for account limits, so those agents may show "Not reported". The hub can't stop a session the owner opened from editing without the turn
+- **Next:** planner stage and roles are being built with the hub server; then notes, usage and the scheduler
+
 ## 2026-12-26 02:45 - Rooms, messages and tasks (Phase 1, tasks 3 and 4)
 - **Asked:** build Agent Hub to the approved plan, open to any agent
 - **Changed:** `src/server/{rooms,messages,tasks}.ts` and tests; shared record types and `HubError`; platform is now any text id; transition, error and limit rules in `docs/protocol.md`

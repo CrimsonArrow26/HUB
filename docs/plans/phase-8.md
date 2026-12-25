@@ -6,6 +6,8 @@
 - [ ] `interrupted command is marked and never rerun`
 - [ ] `pending approval is still pending after restart`
 - [ ] `submitted commit without a status update is found, not repeated`
+- [ ] `turn held at the crash is recovered, and unfinished changes are committed under that agent's name`
+- [ ] `note recorded but not yet written to its file is written once`
 - [ ] `leftover processes are stopped only if PID and start time both match`
 
 ### Task 2: crash tests

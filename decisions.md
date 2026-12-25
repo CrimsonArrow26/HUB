@@ -1,5 +1,17 @@
 # Decisions
 
+## 2026-12-26 - One shared folder with turns, not a worktree per agent
+Owner's choice. All agents work in the project folder and only the turn holder can change files. This avoids duplicate folders and merging between agents; the cost is that only one agent builds at a time, while others plan and review. The database decides who has the turn and `.hub/turn.json` shows it, because a file alone can't stop two programs taking it at once. Replaces the worktree design.
+
+## 2026-12-26 - Every task starts with a planner
+Owner's choice: a proper plan is worth the extra step. Agents can have several roles, so two agents are still enough. Replaces "Every task starts with a builder".
+
+## 2026-12-26 - The hub writes the shared notes
+`decisions.md`, `risks.md` and the other files live in the project's `.hub/` folder. The hub adds each entry with the agent's name and time, so entries can't be forged or overwritten. They are kept apart from the project's own files of the same name.
+
+## 2026-12-26 - Show only usage limits an agent reports
+Claude, Codex and Antigravity report theirs. ACP has no field for account limits. The hub shows "Not reported" and never estimates.
+
 ## 2026-12-26 - Every task starts with a builder
 Tasks go builder, reviewer, tester. A separate starting role per task would need its own transitions for little gain, so `hub_create_task` won't offer it.
 

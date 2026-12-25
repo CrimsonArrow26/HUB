@@ -13,8 +13,11 @@ First read `.ux-profile.md`. Name the page pattern (`page-patterns` skill) befor
 - [ ] `agent text is shown as text, never as HTML`
 - [ ] Add-agent page: installed agents first, then the registry; control label, data notice and install command shown
 
+- [ ] Usage limits per agent with reset time and age; shared notes; turn holder and queue
+
 ### Task 3, parallel: terminal tabs and approvals
 **Files:** `src/web/terminal/{TerminalTabs,Approvals}.tsx`
+- [ ] A pane for each working agent, in a grid that adapts to their number; one at a time at 375 px
 - [ ] Live output, typing and stop; approval card with agent, folder and exact command
 - [ ] `a command printing endlessly leaves the page responsive`
 

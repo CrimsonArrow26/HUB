@@ -6,8 +6,8 @@ Each task: write the named tests, watch them fail, implement, watch them pass. T
 |---|---|
 | [0](phase-0.md) | Docs written, platform behaviour proven |
 | [1](phase-1.md) | Hub with rooms, messages and tasks over MCP |
-| [2](phase-2.md) | Claude and Codex finish a small task together |
-| [3](phase-3.md) | Worktrees, approvals and shared terminal |
+| [2](phase-2.md) | Shared notes; Claude and Codex finish a small task together; usage limits |
+| [3](phase-3.md) | One folder with turns, approvals and shared terminal |
 | [4](phase-4.md) | Any agent the hub can start: ACP, Antigravity, agent check |
 | [5](phase-5.md) | Any agent or IDE you open yourself: MCP or commands |
 | [6](phase-6.md) | Terminal UI |

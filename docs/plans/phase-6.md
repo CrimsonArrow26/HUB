@@ -30,5 +30,10 @@
 - [ ] `every agent shows its control label, in words and not only colour`
 - [ ] `adding an Own permissions agent explains it and asks once`
 
+- [ ] `two working agents get two panes; one gets none`
+- [ ] `panes fit side by side at 160 columns; at 60, Tab switches between them`
+- [ ] `usage shows percent, reset time and age, or "Not reported"`
+- [ ] `status line shows who has the turn and who is waiting`
+
 ### Task 4: live check
 - [ ] Run a goal from `hub` in Windows Terminal, including an approval, Ctrl+C and a window resize.

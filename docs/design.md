@@ -4,13 +4,13 @@ Approved 2026-12-26. Tool, table and adapter contracts are in [protocol.md](prot
 
 ## Context
 
-You use Claude Code, Codex and Antigravity, but they can't talk to each other, hand off work or see one another's terminal. Agent Hub is a local app that puts them in one room. You give a goal; one agent builds, another reviews, another tests; you watch and step in from a web page.
+You use Claude Code, Codex and Antigravity, but they can't talk to each other, hand off work or see one another's terminal. Agent Hub is a local app that puts them in one room. You give a goal; one agent plans, another builds, others review and test; you watch and step in from a web page.
 
 Similar open-source tools exist (open-agent-bridge, Agent Room, agent-mcp-hub). Most focus on messaging. This one aims at **reliable coordination**: work is not lost in a crash, two agents never own one task, and risky commands wait for you.
 
 **Your decisions**
 - Hub-run agents **and** sessions you open yourself can join the same room.
-- First version: agents build code together, with a task board and a git worktree per agent.
+- First version: agents build code together, with a task board and one shared project folder. One agent at a time changes files (changed 2026-12-26; it was a worktree per agent).
 - Safe commands run straight away; everything else needs your click.
 - Build with subagents. Open a terminal window only when subagents run in parallel.
 
@@ -40,10 +40,10 @@ Similar open-source tools exist (open-agent-bridge, Agent Room, agent-mcp-hub). 
  Sessions you open ─ MCP over HTTP ─►  │
                                        ├─► Adapters: start/resume claude, codex, agy
                                        ├─► Terminal: one ConPTY per command
-                                       └─► Git worktree per agent
+                                       └─► Project folder: one turn at a time, notes in .hub/
 ```
 
-One Node process. State changes and their event are written in the same transaction; the UI replays events by sequence number after a reconnect. Data and worktrees live in `%LOCALAPPDATA%\agent-hub`, outside any repo.
+One Node process. State changes and their event are written in the same transaction; the UI replays events by sequence number after a reconnect. Hub data lives in `%LOCALAPPDATA%\agent-hub`. Shared notes live in the project's `.hub/` folder.
 
 **Dependencies (approving this plan approves these):** `fastify`, `@fastify/websocket`, `@fastify/static`, `@modelcontextprotocol/sdk`, `zod`, `node-pty`, `react`, `react-dom`, `@xterm/xterm`, `@xterm/addon-fit`, `ink`, `lucide-react`, `@agentclientprotocol/sdk`. Dev: `typescript`, `vite`, `@vitejs/plugin-react`, `vitest`, `@types/node`, `@types/react`, `@types/react-dom`. If `node-pty` fails on Node 26, use `@lydell/node-pty`.
 
@@ -56,15 +56,18 @@ One Node process. State changes and their event are written in the same transact
 - The hub can't wake a session you opened. The UI shows "Waiting for you to prompt it".
 
 **Tasks**
-- `open → in_progress → review → testing → done`, plus `blocked`. Requested changes go back to `open` for the builder.
+- `open → planning → ready → in_progress → review → testing → done`, plus `blocked`. Every task is planned before it is built.
 - Claiming gives a 10-minute lease with a rising number. Hub calls and a live hub-run turn renew it. Updates using an old number are rejected.
 
 **Limits:** 40 turns per goal, 6 agent-to-agent messages in a row without task progress, 20 minutes per turn. Reaching one pauses the room until you resume it. Adjustable per room.
 
-**Git**
-- Each agent works in its own worktree. `submit_work` makes the hub commit to `hub/<room>/<task>`; reviewer and tester check out that exact commit.
-- Hub commits disable hooks, since an agent could edit a repo-stored hook to run code. They never include `.env*` or hub config files.
-- Only you can merge, by button. If your checkout is dirty or there is a conflict, the hub stops and changes nothing.
+**One folder, one turn** (full rules in [coordination.md](coordination.md))
+- All agents share the project folder, on the branch `hub/<room>`. Only the agent holding the turn can change files; the others read.
+- The hub commits at the end of each turn with that agent as author. Hub commits disable hooks, since an agent could edit a repo-stored hook to run code. They never include `.env*` or hub config files.
+- Only you can merge. If there is a conflict, the hub stops and changes nothing.
+- Decisions, risks, questions and findings go in `.hub/*.md`, each entry with the agent's name and the time.
+
+**Usage limits** are shown for every agent whose product reports them. The rest say "Not reported".
 
 **Shared terminal**
 - Each command gets its own terminal tab that all agents and you can read, so agents can't type over each other and exit codes are reliable. Trade-off: `cd` and variables don't carry over between commands.
@@ -85,7 +88,7 @@ One Node process. State changes and their event are written in the same transact
 - Listens on `127.0.0.1` only and checks `Host` and `Origin`.
 - Each agent has its own token, which sets its identity; agents can't choose a sender name. Only the UI token can approve, merge or change limits.
 - Tokens are stored hashed, never logged, and removed from command environments.
-- No changes to your global Claude, Codex or Antigravity settings. Claude gets `--mcp-config`, Codex gets `-c` overrides plus an environment variable, Antigravity gets a git-excluded `.agents/mcp_config.json` in its worktree.
+- No changes to your global Claude, Codex or Antigravity settings. Claude gets `--mcp-config`, Codex gets `-c` overrides plus an environment variable, Antigravity gets a git-excluded `.agents/mcp_config.json` in the project.
 - Text from other agents is labelled as untrusted in each prompt.
 
 ## Terminal UI
@@ -95,7 +98,7 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 - `hub` in a project folder opens the interactive session. It attaches to the running hub, or starts one in the background.
 - Closing it leaves agents working. `hub stop` stops the hub, and asks first if a turn or command is running.
 - Both interfaces use the same HTTP and WebSocket API through `src/client/`. Neither has a feature or rule of its own on the server.
-- Layout: the room feed scrolls in the terminal's normal history; a status line shows each agent, the current task and pending approvals; the input box sits at the bottom.
+- Layout: the room feed scrolls in the terminal's normal history; a status line shows each agent, who has the turn, usage limits and pending approvals; when two or more agents work, a pane for each appears above it; the input box sits at the bottom.
 - Plain text goes to the room. `@claude`, `@codex` or `@agy` at the start sends a direct message, which wakes that agent.
 - An approval shows the agent, folder and exact command. `y` approves once, `n` denies, `a` always allows that exact command. It appears only while the input box is empty, and ignores keys for its first 500 ms, so typing can't approve by accident.
 - Control characters in agent text and command output are removed before display, so output can't fake an approval prompt or change the terminal.
@@ -106,7 +109,10 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 | `/agents`, `/tasks`, `/runs` | List them |
 | `/run <id>` | Follow one command's output; Esc goes back |
 | `/pause`, `/resume`, `/stop <agent>` | Control work |
-| `/merge <task>` | Show the diff summary, then ask before merging |
+| `/terminals` | Fill the window with one pane per working agent |
+| `/usage` | Usage limits of every agent, with reset times |
+| `/notes [file]` | Read the shared notes |
+| `/merge` | Show unfinished tasks and the diff summary, then ask before merging |
 | `/add <agent>`, `/check <agent>` | Add an agent; test it and set its control label |
 | `/connect` | Show how to join a session you open |
 | `/web` | Open this room in the browser |
@@ -131,7 +137,7 @@ Inputs most likely to break it, each with a test in the phase that owns the code
 - Automated tests use the fake agent, so they need no login and cost nothing.
 - Live tests with the three real agents are run by hand and **use your subscription quota**, so I keep them short.
 - Final end-to-end check in a throwaway sample repo:
-  1. Ask for a small feature. Claude builds, Codex reviews, Antigravity tests.
+  1. Ask for a small feature. One agent plans it, another builds, a third reviews and tests.
   2. Confirm `npm install` waits for approval and `npm test` doesn't.
   3. Kill the hub mid-task, restart, and confirm the work finishes with nothing lost or done twice.
   4. Connect a session you opened and have it complete a task.

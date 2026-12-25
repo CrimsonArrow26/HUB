@@ -15,15 +15,16 @@ Read `docs/agents.md` first. Comes after Phase 3 because permission requests nee
 ### Task 2, parallel: ACP adapter
 **Files:** `src/server/adapters/acp.ts`, `tests/acp.test.ts`, `tests/fixtures/fake-acp-agent.mjs`
 
-- [ ] `first turn passes the worktree and hub server, and returns the reply`
+- [ ] `first turn passes the project folder and hub server, and returns the reply`
 - [ ] `resume, then load, then new session with a summary, depending on what the agent offers`
 - [ ] `replayed history is not shown as new messages`
 - [ ] `agent without HTTP support gets the local hub mcp program`
 - [ ] `permission request reaches approvals, and the answer is never allow_always`
 - [ ] `cancelling a turn answers open permission requests as cancelled`
-- [ ] `file request outside the worktree is refused`
+- [ ] `file request outside the project folder is refused, and so is a write without the turn`
 - [ ] `auth_required pauses the agent with sign-in steps`
 - [ ] `agent that writes junk, hangs or exits fails its turn and leaves the hub running`
+- [ ] `context size and cost are recorded when sent`
 - [ ] `idle agent is stopped after 10 minutes and resumes on its next turn`
 
 ### Task 3, parallel: Antigravity adapter
@@ -32,6 +33,7 @@ Read `docs/agents.md` first. Comes after Phase 3 because permission requests nee
 - [ ] `SUCCESS with denied_actions is a failure`
 - [ ] `owner's global settings are never used`
 - [ ] `workspace files never appear in git status, and existing entries are kept`
+- [ ] `usage reads agy usage --json`, and gives null if the format is unknown
 - [ ] `TEMP and TMP point to the agent's private folder`
 
 ### Task 4: agent check and control labels

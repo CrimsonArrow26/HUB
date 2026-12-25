@@ -4,7 +4,7 @@ Requested by the owner on 2026-12-26: the hub must work with any agent, in a ter
 
 ## Principle
 
-The core never knows product names. Rooms, messages, tasks, leases and approvals deal with an **agent**, which has a role, a way to connect and a control level. Product details live only in connectors and in agent definition files.
+The core never knows product names. Rooms, messages, tasks, leases and approvals deal with an **agent**, which has one or more roles, a way to connect and a control level. Product details live only in connectors and in agent definition files.
 
 ```
  Core: rooms, messages, tasks, scheduler, approvals, terminal
@@ -87,5 +87,5 @@ Built-in ones ship in `src/agents/`. Yours go in `<data folder>/agents/*.json` a
 - One process per agent, kept between turns and stopped after 10 idle minutes or when the room pauses.
 - Next turn: `session/resume` if offered, otherwise `session/load` with replayed history ignored, otherwise a new session that starts with a summary of the room.
 - The hub's MCP server goes in `session/new`: by HTTP if the agent supports it, otherwise as the local `hub mcp` program, which every ACP agent must support.
-- The hub offers no ACP terminal, so agents without a shell use `hub_run_command`. File access through ACP is limited to the agent's worktree.
+- The hub offers no ACP terminal, so agents without a shell use `hub_run_command`. File access through ACP is limited to the project folder, and writing needs the turn.
 - `auth_required` pauses the agent and shows how to sign in. The hub never handles the login itself.

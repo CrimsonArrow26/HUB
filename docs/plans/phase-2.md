@@ -27,12 +27,32 @@ The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapter
 
 ### Task 2b: file reading tools
 **Files:** `src/server/files.ts`, additions to `mcp.ts`, `tests/files.test.ts`. Needed because Codex can't read files once its shell is removed.
-**Produces:** `createFiles(rootOf: (agentId) => string): { list; read; search }`
+**Produces:** `createFiles(root: (agentId) => string): { list; read; search }`
 
-- [ ] `path outside the worktree is refused`: `..`, absolute, drive-relative, UNC, and a junction pointing out
+- [ ] `path outside the project folder is refused`: `..`, absolute, drive-relative, UNC, and a junction pointing out
 - [ ] `.env and hub config files are refused`
 - [ ] `large and binary files give a clear answer instead of their contents`
-- [ ] `an agent reads only its own worktree`
+- [ ] `an agent reads only its own room's project`
+
+### Task 2c: shared notes
+**Files:** `src/server/notes.ts`, additions to `mcp.ts` and `http.ts`, `tests/notes.test.ts`
+**Produces:** `createNotes(ctx): { add({ roomId, by, file, title, text, taskId? }): Note; list(roomId, file) }`
+
+- [ ] `entry starts with the time, agent name and role`
+- [ ] `ten agents adding at once lose nothing`
+- [ ] `text cannot imitate another entry's heading`
+- [ ] `owner's hand edits stay, and an outside change is mentioned`
+- [ ] `submitted plan appears in plan.md, and finished steps in progress.md`
+- [ ] `.hub folder that is a junction to somewhere else is refused`
+
+### Task 2d: usage limits
+**Files:** `src/server/usage.ts`, `tests/usage.test.ts`
+**Produces:** `createUsage(ctx, adapters): { record(platform, usage); list(roomId) }`
+
+- [ ] `agents of one product share a figure`
+- [ ] `agent without data shows as not reported, never as zero`
+- [ ] `90% warns once per window`
+- [ ] `agent at its limit pauses until the reset time, and its task is freed`
 
 ### Tasks 3 and 4, in parallel: Claude and Codex adapters
 **Files:** `src/server/adapters/claude.ts` with its test; `src/server/adapters/codex.ts` with its test. Fixtures are event streams recorded in Phase 0. Commands come from `protocol.md`.
@@ -41,6 +61,8 @@ The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapter
 - [ ] `recorded stream gives session id, text and success`
 - [ ] `error stream gives ok: false with a readable reason`
 - [ ] `sign-in and quota errors are recognised`
+- [ ] `read access starts the agent with no way to edit files`
+- [ ] `usage limits are read from recorded output`
 - [ ] Claude: `turn stops if the hub is not connected or an unrequested tool appears`
 - [ ] Claude: `is_error true with subtype success is a failure`
 - [ ] Claude: `unknown resume id starts a new session once`

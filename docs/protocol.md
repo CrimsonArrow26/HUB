@@ -12,11 +12,15 @@ MCP tools. The `hub_` prefix keeps them apart from built-in tools: Codex and Ant
 | `hub_send_message` | `to`, `text`, `taskId?` | `messageId` |
 | `hub_check_inbox` | `ackThrough?`, `waitSeconds?` (max 45) | messages |
 | `hub_create_task` | `title`, `detail`, `dependsOn?` | `taskId` |
-| `hub_claim_task` | `taskId` | `lease` |
+| `hub_claim_task` | `taskId` | `lease`, detail, plan, latest notes |
+| `hub_submit_plan` | `taskId`, `lease`, `plan` | new status |
+| `hub_return_to_planner` | `taskId`, `lease`, `reason` | new status |
 | `hub_submit_work` | `taskId`, `lease`, `summary` | `commit` |
 | `hub_finish_check` | `taskId`, `lease`, `verdict: pass\|changes`, `notes` | new status |
 | `hub_block_task` | `taskId`, `lease`, `reason` | new status |
-| `hub_list_files` | `path?` | files in your worktree, without git-ignored ones |
+| `hub_add_note` | `file: decisions\|risks\|questions\|findings`, `title`, `text`, `taskId?` | the entry as written |
+| `hub_read_diff` | `taskId` | the task's committed changes |
+| `hub_list_files` | `path?` | files in the project, without git-ignored ones |
 | `hub_read_file` | `path`, `fromLine?`, `lines?` | text |
 | `hub_search_files` | `text`, `path?` | matching lines |
 | `hub_run_command` | `command`, `background?` | `runId`, `status`, `exitCode?`, `output` |
@@ -27,13 +31,22 @@ If approval takes over 45 seconds, `hub_run_command` returns `awaiting_approval`
 ```ts
 interface AgentAdapter {
   detect(): Promise<{ path: string; version: string } | null>;
-  runTurn(t: { agentId: string; sessionId?: string; cwd: string; prompt: string; hubUrl: string;
+  runTurn(t: { agentId: string; sessionId?: string; cwd: string;
+    /** 'read' unless the agent holds the turn. */
+    access: 'read' | 'write'; prompt: string; hubUrl: string;
     token: string; signal: AbortSignal; onEvent(e: TurnEvent): void;
     onPermission(p: PermissionRequest): Promise<'allow_once' | 'reject'> }): Promise<TurnResult>;
   /** Ends anything kept running between turns for this agent. */
   release(agentId: string): Promise<void>;
+  /** Account limits, for products that can be asked without a model turn. */
+  usage?(): Promise<Usage | null>;
 }
-type TurnEvent = { type: 'text' | 'tool' | 'error'; text: string };
+type TurnEvent =
+  | { type: 'text' | 'tool' | 'error'; text: string }
+  | { type: 'usage'; usage: Usage };
+type Usage = {
+  limits: { label: string; usedPercent: number; resetsAt: number | null }[];
+  contextUsed?: number; contextSize?: number; cost?: string };
 type PermissionRequest = { title: string; command?: string; paths?: string[] };
 type TurnResult =
   | { ok: true; sessionId?: string }
@@ -43,29 +56,35 @@ type TurnResult =
 
 Adapters are chosen by an agent definition's `connect` value; see [agents.md](agents.md). A platform is an open text id, not a fixed list. Join instructions come from the definition, not the adapter.
 
-Tables: `rooms, agents, messages, deliveries, tasks, runs, approvals, allowed_commands, turns, events`.
+Tables: `rooms, agents, messages, deliveries, tasks, runs, approvals, allowed_commands, turns, folder_turns, notes, usage, events`.
 
 ## Task transitions
 
 | From | Action | Who | To |
 |---|---|---|---|
-| `open` | `hub_claim_task` | agent whose role matches the task | `in_progress` |
+| `open` | `hub_claim_task` | planner | `planning` |
+| `planning` | `hub_submit_plan` | lease holder | `ready` |
+| `ready` | `hub_claim_task` | builder | `in_progress` |
 | `in_progress` | `hub_submit_work` | lease holder | `review` |
 | `review` | `hub_finish_check` pass | reviewer holding the lease | `testing` |
 | `testing` | `hub_finish_check` pass | tester holding the lease | `done` |
-| `review`, `testing` | `hub_finish_check` changes | lease holder | `open`, notes sent to the builder |
-| `in_progress`, `review`, `testing` | `hub_block_task` | lease holder | `blocked`, you are told |
-| `blocked` | reopen | you | `open` |
-| `in_progress` | lease expires | hub | `open` |
+| `review`, `testing` | `hub_finish_check` changes | lease holder | `ready`, notes sent to the builder |
+| `in_progress`, `review`, `testing` | `hub_return_to_planner` | lease holder | `open`, reason sent to the planner |
+| `planning`, `in_progress`, `review`, `testing` | `hub_block_task` | lease holder | `blocked`, you are told |
+| `blocked` | reopen | you | `ready` if it has a plan, otherwise `open` |
+| `planning`, `in_progress` | lease expires | hub | `open`, `ready` |
 
-`review` and `testing` tasks are claimed the same way and keep their status; an expired lease there only clears the holder. A task whose `dependsOn` is not `done` can't be claimed. The lease number rises on every claim and never resets.
+`review` and `testing` tasks are claimed the same way and keep their status; an expired lease there only clears the holder. The lease number rises on every claim and never resets.
 
-- A task's `role` says who claims it while it is `open`. Every task starts with a builder, so `builder` is the default and the only accepted value. `review` always goes to a reviewer and `testing` to a tester. Nobody reviews or tests their own work.
+- Agents have one or more roles: planner, builder, reviewer, tester. The builder of a task never reviews or tests it.
+- A task can be planned at any time, but can't be built until everything in `dependsOn` is `done`.
+- An agent holds one task at a time.
+- Building and testing also need the folder turn; see [coordination.md](coordination.md).
 - An expired lease frees the task at once: another agent can claim it before the hub's clean-up runs.
 - A paused room refuses new claims. Work already claimed can be finished.
-- The hub sends a direct message, which wakes the agent, to everyone who can claim a task when it is created, reopened, moved to `review` or `testing`, freed by an expired lease, or unblocked by its last dependency. When changes are requested, the builder gets the notes instead of that message.
+- The hub sends a direct message, which wakes the agent, to everyone who can claim a task when it is created, reopened, moved to its next stage, freed by an expired lease, or unblocked by its last dependency. When changes are requested, the builder gets the notes instead of that message.
 - Dependencies are set when a task is created, must already exist in the same room and can't be edited, so a cycle is impossible.
-- Limits: messages 32 KB; task detail, summary, notes and reasons 16 KB each, in UTF-8; titles one line of 200 characters.
+- Limits: messages 32 KB; task detail, plan, summary, notes and reasons 16 KB each, in UTF-8; titles one line of 200 characters.
 
 ## Errors
 
@@ -81,11 +100,11 @@ A refused request has a code and a message its sender can act on. Anything else 
 
 ## Events
 
-Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.updated`, `message.created`, `task.updated`, `turn.updated`, `run.created`, `run.output`, `run.updated`, `approval.updated`. A client connects with `?after=<seq>` and receives everything later, then live events. `room`, `agent`, `task` and `message` events carry the whole record after the change, as `data.room` and so on. Renewing a lease, acknowledging messages and counting messages without progress write no event of their own. `run.output` carries only byte offsets; clients fetch the text, so output is not stored twice.
+Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.updated`, `message.created`, `task.updated`, `turn.updated`, `turn.output`, `folder_turn.updated`, `note.added`, `usage.updated`, `run.created`, `run.output`, `run.updated`, `approval.updated`. A client connects with `?after=<seq>` and receives everything later, then live events. `room`, `agent`, `task` and `message` events carry the whole record after the change, as `data.room` and so on. Renewing a lease, acknowledging messages and counting messages without progress write no event of their own. `run.output` carries only byte offsets; clients fetch the text, so output is not stored twice.
 
 ## Platform commands
 
-Proven in Phase 0. Spawn the program directly, without a shell, in the agent's worktree. Send the prompt on stdin.
+Proven in Phase 0. Spawn the program directly, without a shell, in the project folder. Send the prompt on stdin.
 
 ### Claude Code 2.1.358
 
@@ -98,7 +117,7 @@ claude -p --output-format stream-json --verbose --restricted
 ```
 
 - Pass every flag again on resume.
-- Both `--restricted` and `--tools` are needed. `--restricted` keeps out user and project hooks, plugins and settings, and limits file tools to the worktree. `--tools` removes the shell and subagent tools.
+- Both `--restricted` and `--tools` are needed. `--restricted` keeps out user and project hooks, plugins and settings, and limits file tools to the project folder. `--tools` removes the shell and subagent tools.
 - List each hub tool in `--allowedTools`; unlisted ones are denied.
 - Remove inherited `CLAUDE*` and `ANTHROPIC*` variables from the environment. Sign-in still works.
 - `init` event: `session_id`, `tools[]`, `mcp_servers[].status`. Stop the turn if `hub` isn't `connected`, or if `tools[]` contains anything not requested.
@@ -152,11 +171,11 @@ agy --no-server --settings <file> --gemini_dir=<absolute private folder> --agent
 
 - Workspace `.agents/mcp_config.json`: `{"mcpServers":{"hub":{"serverUrl":"<hub>/mcp","headers":{"Authorization":"Bearer <token>"}}}}`.
 - Workspace `.agents/agents/hubworker/agent.md` lists only file tools, with `excludeDefaultComponents: true` and `commandExecutionPolicy: off`.
-- Settings: `toolPermission: "request-review"`, `allowNonWorkspaceAccess: false`, `sharedServer: "off"`; allow `mcp(hub/<tool>)` and `write_file(<worktree>)`; deny `command(*)`, `execute_url(*)` and `read_url(*)`.
+- Settings: `toolPermission: "request-review"`, `allowNonWorkspaceAccess: false`, `sharedServer: "off"`; allow `mcp(hub/<tool>)` and `write_file(<project folder>)`, the last only with the turn; deny `command(*)`, `execute_url(*)` and `read_url(*)`.
 - Always pass settings: this PC's own Antigravity settings approve everything.
 - `--gemini_dir` is undocumented. It keeps personal rules, skills, hooks and servers out, and holds the conversations, so reuse it on resume. Sign-in still works.
 - With the normal temp folder, Antigravity could write anywhere under it despite the settings.
 - Id: `conversation_id`. Text: `step_update` with `step_type: "agent_response"`. Tool calls: `step_type: "tool"`.
 - Success means `result.status` is not `ERROR`, the exit code is 0 **and** `denied_actions` is empty. A blocked permission still reports `SUCCESS`.
 - `init.tools` lists the shell even when it is removed, so it proves nothing.
-- "DONE" on a write isn't proof; the hub checks the worktree.
+- "DONE" on a write isn't proof; the hub checks the folder.

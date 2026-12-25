@@ -1,8 +1,8 @@
 # Agent Hub
 
-Local Windows app that puts Claude Code, Codex and Antigravity in one room to build code together, with a task board, a shared terminal and your approval for risky commands.
+Local Windows app that puts coding agents from any company in one room to build code together, with a task board, a shared terminal and your approval for risky commands.
 
-Read `docs/design.md` first, then `docs/protocol.md` and `docs/security.md`. The current phase plan is in `docs/plans/`.
+Read `docs/design.md` first, then `docs/coordination.md`, `docs/protocol.md`, `docs/agents.md` and `docs/security.md`. The current phase plan is in `docs/plans/`.
 
 ## Stack
 

@@ -1,16 +1,24 @@
-# Phase 3: worktrees and shared terminal
+# Phase 3: one folder with turns, and the shared terminal
 
-### Task 1, parallel: worktrees
-**Files:** `src/server/{git,worktrees}.ts`, `tests/worktrees.test.ts` (real temporary repos)
-**Produces:** `createWorktrees(ctx): { ensure(agentId): path; checkoutForCheck(agentId, commit); commitWork(agentId, taskId, summary): commit; diffSummary(taskId); merge(taskId): { ok, reason? }; remove(agentId) }`
+Rules are in `docs/coordination.md`.
 
-- [ ] `path with spaces works`
-- [ ] `repo with no commits gives a clear message`
-- [ ] `submit commits to hub/<room>/<task>`
+### Task 1, parallel: folder turn and commits
+**Files:** `src/server/{git,folder}.ts`, `tests/folder.test.ts` (real temporary repos)
+**Produces:** `createFolder(ctx): { open(roomId); take(agentId, taskId): { turn } | { waitingFor }; end(turn, summary): { commit? }; holder(roomId); diff(taskId); merge(roomId): { ok, reason? } }`
+
+- [ ] `two agents taking the turn: exactly one gets it, the other is queued`
+- [ ] `older turn number cannot commit`
+- [ ] `turn.json matches the database, and editing it changes nothing`
+- [ ] `reader never sees a half-written turn.json`
+- [ ] `each commit names its agent as author`
+- [ ] `expired turn stops the agent, then saves its unfinished work`
+- [ ] `change made between turns pauses the room and is not committed`
+- [ ] `room will not start in a dirty checkout, and touches nothing`
+- [ ] `second active room in the same folder is refused`
+- [ ] `path with spaces works` and `repo with no commits gives a clear message`
 - [ ] `.env is never committed`, also when nested or force-added by the agent
 - [ ] `repo hook does not run on a hub commit`
-- [ ] `dirty checkout blocks merge` and `conflict leaves the checkout unchanged`
-- [ ] `submit with no changes is refused`
+- [ ] `merge conflict leaves the checkout unchanged`
 
 ### Task 2, parallel: command policy and terminal
 **Files:** `src/server/{policy,terminal}.ts` and tests
@@ -26,10 +34,12 @@
 
 ### Task 3: approvals and tools
 **Files:** `src/server/approvals.ts`, additions to `mcp.ts` and `http.ts`, tests
-**Produces:** MCP `hub_run_command`, `hub_read_run`, `hub_stop_run`, and `hub_submit_work` making a commit; `POST /api/approvals/:id`, `POST /api/runs/:id/{input,stop}`, `POST /api/tasks/:id/merge`
+**Produces:** MCP `hub_run_command`, `hub_read_run`, `hub_stop_run`, and `hub_submit_work` making a commit; `POST /api/approvals/:id`, `POST /api/runs/:id/{input,stop}`, `POST /api/rooms/:id/merge`
 
 - [ ] `approved command runs the exact text shown`
 - [ ] `denied command never starts`
+- [ ] `command that can change files needs the turn; read-only git does not`
+- [ ] `approved command waits until the folder is free`
 - [ ] `approving twice runs once`
 - [ ] `slow approval returns awaiting_approval, then wakes the agent with the result`
 - [ ] `agent token cannot approve, merge or type into a run`
