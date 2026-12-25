@@ -1,0 +1,29 @@
+# Security
+
+## What we protect
+
+Your files, your logins, and your decision about what runs.
+
+## Threats and rules
+
+| Threat | Rule |
+|---|---|
+| One agent's text tells another to do something harmful | Text from agents is labelled untrusted in every prompt; dangerous actions still need approval |
+| An agent skips approval with its own shell | Built-in shell removed or sandboxed for hub-run agents, proven per platform |
+| A safe-looking command hides a second one | Deny by default: exact shapes only, and any shell metacharacter needs approval |
+| A read-only git command writes a file or runs a program | Only listed `git diff` and `git log` flags pass; `--output`, `--ext-diff`, `--textconv` need approval |
+| An approved command is swapped before it runs | The approval stores the exact text and folder; that stored text is what runs, once |
+| A web page calls the local hub | Bind to 127.0.0.1, check `Host` and `Origin`, require a token on every request |
+| An agent poses as another or as you | Identity comes from the token, never from input; only the UI token can approve, merge or change limits |
+| A repo hook edited by an agent runs on commit | Hub git commands disable hooks |
+| Secrets get committed | `.env*` and hub config files are never committed by the hub |
+| Tokens leak | Agent tokens stored hashed; none logged; all removed from command environments |
+| Agent text or command output fakes an approval prompt in the terminal | Control characters are stripped before display; approvals are drawn only from hub approval records |
+| Typing approves a command by accident | Approval keys work only with an empty input box, after 500 ms |
+
+## Known limits
+
+- This is not a sandbox. `npm test` and `npm run build` run code the agents wrote, with your permissions.
+- Sessions you open yourself keep their own shell and permissions. The hub controls only what goes through it.
+- Any program already running as your Windows user could read the hub's files, including the token file the terminal and web interfaces use. That includes code run by `npm test`.
+- Agents can read files in their worktree and send what they read to their model provider, as they do today.

@@ -1,0 +1,36 @@
+# Phase 2: agents take turns
+
+### Task 1: process runner and fake adapter
+**Files:** `src/server/adapters/{types,process,fake}.ts`, `tests/process.test.ts`, `tests/fixtures/fake-agent.mjs`
+**Produces:** `runProcess({ file, args, cwd, env, stdin, timeoutMs, signal, onLine }): Promise<{ code, stderrTail, timedOut }>`; `fakeAdapter(script): AgentAdapter`
+
+- [ ] `timeout stops the whole process tree`: the fixture starts a child; both PIDs are gone
+- [ ] `JSON line split across chunks arrives whole`, including a split multi-byte character
+- [ ] `hub tokens are absent from the error text`
+
+### Task 2: scheduler
+**Files:** `src/server/scheduler.ts`, `src/server/prompt.ts`, `tests/scheduler.test.ts`
+**Produces:** `createScheduler(ctx, adapters): { start(); stop(); poke(agentId) }`; `buildPrompt({ agent, room, messages, tasks }): string`
+
+- [ ] `broadcast wakes nobody`
+- [ ] `direct message wakes only its target`
+- [ ] `message during a turn starts exactly one more turn`
+- [ ] `failed turn keeps its messages pending`
+- [ ] `third failure marks agent failed`
+- [ ] `signed-out or out-of-quota agent pauses with the reason and no retry`
+- [ ] `41st turn pauses the room`
+- [ ] `seventh agent message without task progress pauses the room`
+- [ ] `live turn renews its lease`
+- [ ] `agent text is marked untrusted in the prompt and cannot close the marker`
+
+### Tasks 3 and 4, in parallel: Claude and Codex adapters
+**Files:** `src/server/adapters/claude.ts` with its test; `src/server/adapters/codex.ts` with its test. Fixtures are event streams recorded in Phase 0. Commands come from `protocol.md`.
+
+- [ ] `first turn and resume build the expected arguments`
+- [ ] `recorded stream gives session id, text and success`
+- [ ] `error stream gives ok: false with a readable reason`
+- [ ] `sign-in and quota errors are recognised`
+- [ ] Codex: `newest codex.exe is found again after its folder changes`
+
+### Task 5: live check
+- [ ] In a sample repo, Claude and Codex exchange messages and finish one small task. Record turns, time and problems in `progress.md`.
