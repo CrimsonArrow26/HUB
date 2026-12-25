@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Packages can be added without asking
+Owner's choice, so work can continue unattended. The recommended option is used, after checking its name, publisher, licence and install scripts. Each one is still recorded here.
+
 ## 2026-12-26 - Route work by model level and task size, with fixed rules
 Owner's choice: strong models for major work, small ones for light work, to save usage limits. The hub decides with fixed rules instead of asking a model, so routing costs nothing and each choice can be explained. Levels are suggested and the owner can change them, because the hub can't measure a model's ability. Major work waits for a strong agent's limit to reset rather than going to a light one, unless the owner assigns it.
 

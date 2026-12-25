@@ -24,7 +24,7 @@ Settings: `AGENT_HUB_PORT`, `AGENT_HUB_DATA` (data folder), `AGENT_HUB_CODEX` (p
 - A state change and its event are written in one transaction.
 - Time comes from an injected `now()` so tests don't sleep.
 - Automated tests use the fake adapter and temporary folders. They never call a real agent.
-- Never add a dependency that isn't in the approved list in `docs/design.md` without asking.
+- The owner has approved adding packages without asking, for this project (2026-12-26). Pick the recommended option: official or widely used, maintained, with a permissive licence. Check the exact name, publisher and install scripts first, add it to the list in `docs/design.md`, and record the reason in `decisions.md`.
 
 ## Reports
 
@@ -34,7 +34,7 @@ After each finished piece of work, add `reports/NN-name.md` and a row in `report
 
 - Build with subagents. Agree the contracts first; parallel subagents never edit the same file.
 - Subagents don't commit. The main session reviews, runs every check, then commits.
-- Open the watch-agent terminal window only when two or more subagents run at the same time, one window each. Don't open one for a single subagent. This replaces the global rule for this project.
+- Run subagents in the background. Never open terminal windows for them. This replaces the global rule for this project.
 
 ## UI/UX skills
 
