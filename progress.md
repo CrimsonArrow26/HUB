@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 02:54 - Process runner and fake agent (Phase 2, task 1)
+- **Asked:** build Agent Hub to the approved plan
+- **Changed:** `src/server/adapters/{types,process,fake}.ts`, `tests/process.test.ts` and its fixture. Starts agent programs without a shell, stops the whole process tree, hides hub tokens, and refuses `.cmd` arguments that could run a second command
+- **Checked:** on a clean copy of the last commit plus these files: typecheck passes and 91 of 91 tests pass
+- **Problems:** the working folder itself doesn't pass yet, because the planner change is half done there. A leftover process whose own parent has already exited can't be found and stopped. Not tried with pnpm, yarn or bun shims
+- **Next:** Claude and Codex adapters; hub server
+
 ## 2026-12-26 02:51 - One shared folder, planner first, shared notes, usage limits
 - **Asked:** no separate work folder per agent, but a turn file so one agent edits while others read; `decisions.md`, `risks.md` and similar files with each entry signed by agent and time; a terminal per working agent; planner before builder; usage limits of all agents
 - **Changed:** new `docs/coordination.md`; design, protocol, agents and security docs, Phase 1 to 8 plans and `CLAUDE.md` updated to match

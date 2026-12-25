@@ -2,11 +2,19 @@
 
 ### Task 1: process runner and fake adapter
 **Files:** `src/server/adapters/{types,process,fake}.ts`, `tests/process.test.ts`, `tests/fixtures/fake-agent.mjs`
-**Produces:** `runProcess({ file, args, cwd, env, stdin, timeoutMs, signal, onLine }): Promise<{ code, stderrTail, timedOut }>`; `fakeAdapter(script): AgentAdapter`
+**Produces**
+- `runProcess({ file, args, cwd, env, stdin?, timeoutMs, signal?, onLine, secrets? }): Promise<{ code, stderrTail, timedOut, aborted }>`; `secrets` are hidden in lines, `stderrTail` and errors
+- `stopTree(pid): Promise<void>`, `cleanEnv(base, extra?)`, `findProgram(name, env): string | null`, `redact(text, secrets)`
+- `fakeAdapter(script?): FakeAdapter`, an `AgentAdapter` with `turns`, `started(number)`, `releases` and `accountUsage`
 
-- [ ] `timeout stops the whole process tree`: the fixture starts a child; both PIDs are gone
-- [ ] `JSON line split across chunks arrives whole`, including a split multi-byte character
-- [ ] `hub tokens are absent from the error text`
+- [x] `timeout stops the whole process tree`: the fixture starts a child; both PIDs are gone
+- [x] `JSON line split across chunks arrives whole`, including a split multi-byte character
+- [x] `hub tokens are absent from the error text`
+- [x] `arguments reach a program unchanged`, also through npm's `.cmd` shims
+- [x] `other .cmd files never get arguments that could run a second command`
+- [x] `a child holding the output open does not hang the run`
+- [x] `a program planted in the working folder is not used`
+- [x] `removes hub tokens and signs of a parent agent session`
 
 The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapters/` may mention a product name.
 
