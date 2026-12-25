@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-26 - UI direction
+Chosen by the owner: Linear style, WCAG 2.1 AA, utilitarian voice, Lucide icons. Alternatives offered: Raycast, Stripe or Apple Native style; AAA; warm or direct voice; Tabler or hand-drawn icons. Details in `.ux-profile.md`.
+
+## 2026-12-26 - Hub-run Claude uses --restricted and an explicit tool list
+Without them, user and project hooks run commands even when Claude has no shell. `--restricted` alone still leaves subagent and other tools available. Command and evidence notes in `docs/protocol.md`.
+
 ## 2026-12-26 - Terminal UI as well as web UI
 Requested by the owner after the plan was approved. Both use one client library and one API. The terminal UI comes first (Phase 4) because it makes the hub usable sooner; the web UI becomes Phase 5, and later phases move by one. Library: `ink`, approved by the owner. Alternative: hand-written ANSI drawing, which avoids a dependency but means owning input editing, wrapping and resizing.
 

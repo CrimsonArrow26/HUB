@@ -56,4 +56,33 @@ Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.u
 
 ## Platform commands
 
-Filled in from the Phase 0 tests.
+Proven in Phase 0. Spawn the program directly, without a shell, in the agent's worktree. Send the prompt on stdin.
+
+### Claude Code 2.1.358
+
+```
+claude -p --output-format stream-json --verbose --restricted
+  --tools Read,Edit,Write,Glob,Grep
+  --permission-mode acceptEdits --permission-prompts none
+  --mcp-config <file> --strict-mcp-config --allowedTools mcp__hub__<tool> ...
+  [--resume <session_id>]
+```
+
+- Pass every flag again on resume.
+- Both `--restricted` and `--tools` are needed. `--restricted` keeps out user and project hooks, plugins and settings, and limits file tools to the worktree. `--tools` removes the shell and subagent tools.
+- List each hub tool in `--allowedTools`; unlisted ones are denied.
+- Remove inherited `CLAUDE*` and `ANTHROPIC*` variables from the environment. Sign-in still works.
+- `init` event: `session_id`, `tools[]`, `mcp_servers[].status`. Stop the turn if `hub` isn't `connected`, or if `tools[]` contains anything not requested.
+- Text and tool calls: `assistant` events, `message.content[]` items of type `text` and `tool_use`.
+- Success means the `result` event has `is_error: false` **and** the exit code is 0. `subtype` can say `success` on an API error.
+- An unknown resume id gives only a `result` with `startup_failure_reason: "resume_target_not_found"`. Start a new session.
+- Ignore unknown event types.
+- Unproven: whether a project's `CLAUDE.md` loads under `--restricted`. Check in the Phase 2 live test.
+
+### Codex
+
+Test running.
+
+### Antigravity
+
+Test running.

@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 02:31 - UX profile and Claude headless result
+- **Asked:** run the UI/UX setup for this project
+- **Changed:** added `.ux-profile.md`; UI/UX section in `CLAUDE.md`; `lucide-react` added to the approved list in `docs/design.md`; working Claude command in `docs/protocol.md`; extra tests in the Phase 2 plan
+- **Checked:** Claude 2.1.358 headless: calls hub tools, resumes, has no shell, stays in its folder. Docs only, so no build was run
+- **Problems:** whether a project's `CLAUDE.md` loads under `--restricted` is unproven
+- **Next:** Codex and Antigravity results, then review the database and identity code
+
 ## 2026-12-26 02:27 - Design docs and phase plans
 - **Asked:** plan a shared space where Claude Code, Codex and Antigravity work together, with a shared terminal; then add a terminal UI beside the web UI
 - **Changed:** new repo; design, protocol, security and eight phase plans in `docs/`; `CLAUDE.md`, `decisions.md`

@@ -30,6 +30,9 @@
 - [ ] `recorded stream gives session id, text and success`
 - [ ] `error stream gives ok: false with a readable reason`
 - [ ] `sign-in and quota errors are recognised`
+- [ ] Claude: `turn stops if the hub is not connected or an unrequested tool appears`
+- [ ] Claude: `is_error true with subtype success is a failure`
+- [ ] Claude: `unknown resume id starts a new session once`
 - [ ] Codex: `newest codex.exe is found again after its folder changes`
 
 ### Task 5: live check

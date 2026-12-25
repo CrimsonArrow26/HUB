@@ -25,3 +25,12 @@ Added when Phase 1 creates `package.json`.
 - Build with subagents. Agree the contracts first; parallel subagents never edit the same file.
 - Subagents don't commit. The main session reviews, runs every check, then commits.
 - Open the watch-agent terminal window only when two or more subagents run at the same time, one window each. Don't open one for a single subagent. This replaces the global rule for this project.
+
+## UI/UX skills
+
+Taste, a11y, bans, voice, and icon library for this project live in `.ux-profile.md`.
+Run `setup-ui-ux-skills` again only to change those defaults.
+Before UI or microcopy work, read `.ux-profile.md`, then the matching domain skill (page-patterns, viewports, forms, surfaces, loaders, empty-states, copy, motion).
+Before creating a new page, read `page-patterns` and name the pattern. Do not write page markup until the pattern is named.
+Layouts must pass `viewports` at 375px and 1280px.
+Before finishing UI, run `ux-audit`.

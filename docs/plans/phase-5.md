@@ -1,6 +1,6 @@
 # Phase 5: web UI
 
-First read `.ux-profile.md` if it exists. The owner runs `/setup-ui-ux-skills` to create it; without it, use the skills' defaults. Uses `src/client/` from Phase 4.
+First read `.ux-profile.md`. Name the page pattern (`page-patterns` skill) before writing any page. Install `lucide-react` for icons. Uses `src/client/` from Phase 4.
 
 ### Task 1: app shell
 **Files:** `vite.config.ts`, `src/web/{main,App,Connect}.tsx`, `src/web/styles.css`; static serving and one-time sign-in link in `http.ts`
