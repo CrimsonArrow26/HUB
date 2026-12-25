@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 03:13 - Routing rules (Phase 2, task 1b, first half)
+- **Asked:** stronger models do major work, smaller ones light work, and turns are routed smartly
+- **Changed:** `src/server/router.ts` and its test: who gets a stage, who answers a helper question, who gets the folder turn next, and the effort for a task size
+- **Checked:** build and all 202 tests pass on a clean copy; 15 deliberate breaks were all caught
+- **Problems:** nothing uses these rules yet. Tasks and agents still need sizes and levels, which waits for the shared notes work in the same files
+- **Next:** connect the rules to tasks, then the scheduler
+
 ## 2026-12-26 03:10 - Claude and Codex connections (Phase 2, tasks 3 and 4)
 - **Asked:** build Agent Hub to the approved plan
 - **Changed:** `src/server/adapters/{claude,codex}.ts` with tests and fixtures; corrected commands and usage sources in `docs/protocol.md` and `docs/coordination.md`. Report: `reports/03-claude-and-codex.md`
