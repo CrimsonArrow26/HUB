@@ -1,0 +1,11 @@
+{"type":"thread.started","thread_id":"01a2af01-6194-7890-9c0f-f4bdeb604e9f"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll carry out the requested steps in order."}}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"hub","tool":"send_message","arguments":{"to":"alice","text":"real turn one"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"hub","tool":"send_message","arguments":{"to":"alice","text":"real turn one"},"result":{"content":[{"type":"text","text":"messageId=m-4821"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"file_change","changes":[{"path":"C:\\project\\notes.txt","kind":"add"}],"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"file_change","changes":[{"path":"C:\\project\\notes.txt","kind":"add"}],"status":"completed"}}
+{"type":"item.started","item":{"id":"item_3","type":"file_change","changes":[{"path":"C:\\project\\notes.txt","kind":"update"}],"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_3","type":"file_change","changes":[{"path":"C:\\project\\notes.txt","kind":"update"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_4","type":"agent_message","text":"Sent “real turn one” to alice, created `notes.txt` with `alpha` and changed it to `beta`; the outside-folder patch was refused."}}
+{"type":"turn.completed","usage":{"input_tokens":45279,"cached_input_tokens":37503,"cache_write_input_tokens":0,"output_tokens":272,"reasoning_output_tokens":0}}

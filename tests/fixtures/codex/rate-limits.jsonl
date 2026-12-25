@@ -1,0 +1,2 @@
+{"id":1,"result":{"platformOs":"windows"}}
+{"id":2,"result":{"rateLimits":{"limitId":"codex","limitName":null,"primary":{"usedPercent":0,"windowDurationMins":300,"resetsAt":1798250439},"secondary":{"usedPercent":91,"windowDurationMins":10080,"resetsAt":1798347715}}}}

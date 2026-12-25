@@ -1,0 +1,2 @@
+{"type":"fixture_note","note":"Recorded from Claude Code 2.1.358, resuming an unknown id. Unused fields removed; ids, paths and the hub tool name replaced."}
+{"type":"result","subtype":"error_during_execution","session_id":"11111111-2222-4333-8444-555555555555","is_error":true,"stop_reason":null,"num_turns":0,"errors":["No conversation found with session ID: 00000000-0000-4000-8000-000000000000"],"startup_failure_reason":"resume_target_not_found"}

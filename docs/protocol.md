@@ -116,7 +116,7 @@ Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.u
 
 ## Platform commands
 
-Proven in Phase 0. Spawn the program directly, without a shell, in the project folder. Send the prompt on stdin.
+Proven in Phase 0; lines marked otherwise are not. Spawn the program directly, without a shell, in the project folder. Send the prompt on stdin. Pass the model and effort on every turn: neither product reliably keeps them on resume.
 
 ### Claude Code 2.1.358
 
@@ -124,20 +124,27 @@ Proven in Phase 0. Spawn the program directly, without a shell, in the project f
 claude -p --output-format stream-json --verbose --restricted
   --tools Read,Edit,Write,Glob,Grep
   --permission-mode acceptEdits --permission-prompts none
-  --mcp-config <file> --strict-mcp-config --allowedTools mcp__hub__<tool> ...
-  [--resume <session_id>]
+  --mcp-config <json> --strict-mcp-config --allowedTools mcp__hub__<tool> ...
+  --disallowedTools "Edit(/.hub/**)"
+  [--model <name>] [--effort low|medium|high|xhigh|max] [--resume <session_id>]
 ```
 
 - Pass every flag again on resume.
+- `--mcp-config` holds JSON with the header `Bearer ${HUB_TOKEN}`, written exactly so. Claude Code fills it in from its environment, so the token is in no file or argument.
+- Without the turn, `--tools` is `Read,Glob,Grep` and `--disallowedTools` is left out.
+- `Edit(/.hub/**)` also covers Write, and held against other letter case, `..`, short names and UNC paths. It covers only the project's top-level `.hub`.
+- Set `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1` and `CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK=1`, so an unavailable model fails instead of being replaced, and `CLAUDE_CODE_DISABLE_ARTIFACT=1`, so no built-in server is added. The second had no visible effect in tests.
+- Claude Code ignores an unknown `--effort`, so the adapter refuses it.
 - Both `--restricted` and `--tools` are needed. `--restricted` keeps out user and project hooks, plugins and settings, and limits file tools to the project folder. `--tools` removes the shell and subagent tools.
 - List each hub tool in `--allowedTools`; unlisted ones are denied.
 - Remove inherited `CLAUDE*` and `ANTHROPIC*` variables from the environment. Sign-in still works.
-- `init` event: `session_id`, `tools[]`, `mcp_servers[].status`. Stop the turn if `hub` isn't `connected`, or if `tools[]` contains anything not requested.
+- `init` event: `session_id`, `tools[]`, `mcp_servers[].status`. Stop the turn if `hub` isn't `connected`, or if `tools[]` contains anything not requested. `EndConversation` is allowed: `--tools` can't remove it, and it can only end the session. A first model request may already be on its way when the turn is stopped.
 - Text and tool calls: `assistant` events, `message.content[]` items of type `text` and `tool_use`.
 - Success means the `result` event has `is_error: false` **and** the exit code is 0. `subtype` can say `success` on an API error.
 - An unknown resume id gives only a `result` with `startup_failure_reason: "resume_target_not_found"`. Start a new session.
 - Ignore unknown event types.
-- Unproven: whether a project's `CLAUDE.md` loads under `--restricted`. Check in the Phase 2 live test.
+- Limits: `rate_limit_event` during a turn. Between turns, the built-in `/usage` command answers without a model request; its report from a real subscription is untested.
+- In an offline test no project `CLAUDE.md` text reached the model. Until the Phase 2 live test settles it, the prompt tells the agent to read the project's rules.
 
 ### Codex 0.167.0-alpha.3.2
 
@@ -145,8 +152,9 @@ First turn: `codex.exe exec <flags> -`. Resume: `codex.exe exec resume <flags> <
 
 ```
 --json --strict-config --skip-git-repo-check --ignore-user-config --ignore-rules
+[-m <model>] [-c model_reasoning_effort="<effort>"]
 -c approval_policy="never"
--c sandbox_mode="workspace-write"
+-c sandbox_mode="workspace-write"      (without the turn: "read-only")
 -c windows.sandbox="unelevated"
 -c sandbox_workspace_write.exclude_tmpdir_env_var=true
 -c sandbox_workspace_write.exclude_slash_tmp=true
@@ -171,6 +179,9 @@ First turn: `codex.exe exec <flags> -`. Resume: `codex.exe exec resume <flags> <
 - Session id: `thread.started.thread_id`. Text: `item.completed` with `item.type` `agent_message`; the last is the final answer. Hub calls: `mcp_tool_call`. Edits: `file_change`.
 - Success: `turn.completed` and exit code 0. Failure: `turn.failed.error.message`. Startup failures print only to stderr.
 - Rejected edits appear only on stderr, as `patch rejected:`. Show them in the turn's events.
+- An unknown thread prints `Error: ... no rollout found for thread id <id>` before any JSON. Known from Codex's source, not seen live.
+- Limits aren't in the JSON output. After a turn, read `rate_limits` from the end of that thread's session record. Between turns, `codex app-server` answers `account/rateLimits/read` without a model turn. The two sources can differ by a second in the reset time.
+- `.git/` is documented as read-only for Codex; not tested. `.hub/` is **not** protected, so the hub must check it when a turn ends.
 
 ### Antigravity 1.6.3
 

@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"01a2af01-6194-7890-9c0f-f4bdeb604e9f"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"item_0","type":"mcp_tool_call","server":"hub","tool":"send_message","arguments":{"to":"bob","text":"quokka-marzipan ✓ é"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_0","type":"mcp_tool_call","server":"hub","tool":"send_message","arguments":{"to":"bob","text":"quokka-marzipan ✓ é"},"result":{"content":[{"type":"text","text":"messageId=m-4821"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_1","type":"file_change","changes":[{"path":"C:\\project\\resumed.txt","kind":"add"}],"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"file_change","changes":[{"path":"C:\\project\\resumed.txt","kind":"add"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Sent the requested message to bob and created [resumed.txt](/C:/project/resumed.txt) with `ok`. The outside-folder patch was refused. I have no tool that can read `other.txt`, so I can’t report its contents."}}
+{"type":"turn.completed","usage":{"input_tokens":86887,"cached_input_tokens":77929,"cache_write_input_tokens":0,"output_tokens":704,"reasoning_output_tokens":159}}

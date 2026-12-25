@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 03:10 - Claude and Codex connections (Phase 2, tasks 3 and 4)
+- **Asked:** build Agent Hub to the approved plan
+- **Changed:** `src/server/adapters/{claude,codex}.ts` with tests and fixtures; corrected commands and usage sources in `docs/protocol.md` and `docs/coordination.md`. Report: `reports/03-claude-and-codex.md`
+- **Checked:** build and 185 of 185 tests pass on a clean copy. Real Claude Code was run against a fake model server; real Codex answered a version and a usage-limit request. No model turn was used
+- **Problems:** Codex can edit `.hub/`, so the hub must check that folder after each turn. Used-up limits and expired sign-in haven't been seen from the real services
+- **Next:** scheduler and router, then a short live check
+
 ## 2026-12-26 03:08 - Hub server and planner-first tasks (Phase 1 complete)
 - **Asked:** build the hub; tasks start with a planner; no separate work folders
 - **Changed:** `src/server/{http,mcp,main}.ts`; planner stage, several roles per agent, one task per agent, notice when nobody can take a stage; `npm start`; `node-pty` 1.1.0 added; old adapter types removed. Report: `reports/02-hub-server.md`

@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a2af00-ca68-7563-99b6-0ad806bc5e35"}
+{"type":"turn.started"}
+{"type":"error","message":"unexpected status 404 Not Found: Unknown error, url: http://127.0.0.1:4813/x/y/responses"}
+{"type":"turn.failed","error":{"message":"unexpected status 404 Not Found: Unknown error, url: http://127.0.0.1:4813/x/y/responses"}}

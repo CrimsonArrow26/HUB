@@ -82,18 +82,18 @@ The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapter
 ### Tasks 3 and 4, in parallel: Claude and Codex adapters
 **Files:** `src/server/adapters/claude.ts` with its test; `src/server/adapters/codex.ts` with its test. Fixtures are event streams recorded in Phase 0. Commands come from `protocol.md`.
 
-- [ ] `first turn and resume build the expected arguments`
-- [ ] `recorded stream gives session id, text and success`
-- [ ] `error stream gives ok: false with a readable reason`
-- [ ] `sign-in and quota errors are recognised`
-- [ ] `read access starts the agent with no way to edit files`
-- [ ] `usage limits are read from recorded output`
-- [ ] Claude: `turn stops if the hub is not connected or an unrequested tool appears`
-- [ ] Claude: `is_error true with subtype success is a failure`
-- [ ] Claude: `unknown resume id starts a new session once`
-- [ ] Codex: `rejected edit on stderr appears as an error event`
-- [ ] Codex: `empty stdout with exit 1 reports the stderr reason`
-- [ ] Codex: `newest codex.exe is found again after its folder changes`
+- [x] `first turn and resume build the expected arguments`
+- [x] `recorded stream gives session id, text and success`
+- [x] `error stream gives ok: false with a readable reason`
+- [x] `sign-in and quota errors are recognised`
+- [x] `read access starts the agent with no way to edit files`
+- [x] `usage limits are read from recorded output`
+- [x] Claude: `turn stops if the hub is not connected or an unrequested tool appears`
+- [x] Claude: `is_error true with subtype success is a failure`
+- [x] Claude: `unknown resume id starts a new session once`
+- [x] Codex: `rejected edit on stderr appears as an error event`
+- [x] Codex: `empty stdout with exit 1 reports the stderr reason`
+- [x] Codex: `newest codex.exe is found again after its folder changes`
 
 ### Task 5: live check
 - [ ] In a sample repo, Claude and Codex exchange messages and finish one small task. Record turns, time and problems in `progress.md`.
