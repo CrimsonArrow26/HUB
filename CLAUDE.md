@@ -26,6 +26,10 @@ Settings: `AGENT_HUB_PORT`, `AGENT_HUB_DATA` (data folder), `AGENT_HUB_CODEX` (p
 - Automated tests use the fake adapter and temporary folders. They never call a real agent.
 - Never add a dependency that isn't in the approved list in `docs/design.md` without asking.
 
+## Reports
+
+After each finished piece of work, add `reports/NN-name.md` and a row in `reports/README.md`, which lists the sections. Include all changes, the architecture, real check results and anything that failed or is unproven. Commit it with the work. This is in addition to `progress.md`.
+
 ## Subagents
 
 - Build with subagents. Agree the contracts first; parallel subagents never edit the same file.

@@ -1,0 +1,16 @@
+# Reports
+
+One report for each finished piece of work, newest first. `progress.md` is the short log; these explain the work and the architecture it fits into.
+
+| Report | Covers |
+|---|---|
+| [01](01-foundation.md) | Platform tests, database, identity, rooms, messages, tasks, process runner, design changes |
+
+## What each report contains
+
+1. **Result:** what works now that didn't before
+2. **Changes:** files added or changed, and why
+3. **Architecture:** how this piece fits, with a diagram
+4. **Checks:** what was run and the real result
+5. **Problems and limits:** failures, workarounds, anything unproven
+6. **Next**
