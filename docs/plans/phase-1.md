@@ -3,27 +3,28 @@
 One subagent per task, in order. Tests use temporary databases and an injected clock.
 
 ### Task 1: project, database, events
-**Files:** `package.json`, `tsconfig.json`, `vitest.config.ts`, `src/shared/types.ts`, `src/server/{config,db,events}.ts`, `tests/{db,events}.test.ts`
+**Files:** `package.json`, `tsconfig.json`, `vitest.config.ts`, `src/shared/types.ts`, `src/server/{config,db,migrations,events}.ts`, `tests/{db,events}.test.ts`, `tests/helpers.ts`
 **Produces**
-- `loadConfig(env): Config` with `{ port: 4777, dataDir, codexPath? }`; `AGENT_HUB_DATA` and `AGENT_HUB_PORT` override
+- `loadConfig(env): Config` with `{ port: 4777, dataDir, codexPath? }`; `AGENT_HUB_DATA`, `AGENT_HUB_PORT` and `AGENT_HUB_CODEX` override
 - `openDb(path): Db`; WAL mode, foreign keys on, versioned migrations
-- `Db.tx<T>(fn: () => T): T`
+- `Db.tx<T>(fn: () => T): T`; a nested call joins the outer transaction, and a nested failure undoes only the nested work
+- `Db.sql` for statements, `Db.afterCommit(fn)`, `Db.close()`
 - `createEvents(db, now): { append(roomId, type, data): HubEvent; after(roomId, seq, limit): HubEvent[]; subscribe(fn): () => void }`
 
 **Tests**
-- [ ] `migrations run twice without change`
-- [ ] `event rolls back with its transaction`: throw inside `tx`; `after()` returns `[]`
-- [ ] `subscribers hear an event only after commit`
-- [ ] `after(seq) returns later events in order`
+- [x] `migrations run twice without change`
+- [x] `event rolls back with its transaction`: throw inside `tx`; `after()` returns `[]`
+- [x] `subscribers hear an event only after commit`
+- [x] `after(seq) returns later events in order`
 
 ### Task 2: identity
 **Files:** `src/server/auth.ts`, `tests/auth.test.ts`
-**Produces:** `createAuth(db): { issueAgent(agentId): string; revoke(agentId): void; identify(header): Identity | null; uiToken(): string }`, with `Identity = { kind: 'ui' } | { kind: 'agent'; agentId; roomId }`
+**Produces:** `createAuth(db, dataDir): { issueAgent(agentId): string; revoke(agentId): void; identify(header): Identity | null; uiToken(): string }`, with `Identity = { kind: 'ui' } | { kind: 'agent'; agentId; roomId }`. `header` is an `Authorization` value (`Bearer <token>`). The UI token is kept in `<dataDir>/ui-token`, never in the database
 
 **Tests**
-- [ ] `database never contains a raw agent token`
-- [ ] `revoked, missing and malformed tokens identify nobody`
-- [ ] `UI token stays the same after a restart`
+- [x] `database never contains a raw agent token`
+- [x] `revoked, missing and malformed tokens identify nobody`
+- [x] `UI token stays the same after a restart`
 
 ### Task 3: rooms and messages
 **Files:** `src/server/{rooms,messages}.ts` and tests

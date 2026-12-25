@@ -10,7 +10,13 @@ Node 26 running TypeScript directly, built-in `node:sqlite`, Fastify, MCP over H
 
 ## Commands
 
-Added when Phase 1 creates `package.json`.
+Run these side by side before every commit:
+
+- `npm run typecheck`
+- `npm test`
+- `npm run build` (same check as typecheck until the web UI exists)
+
+Settings: `AGENT_HUB_PORT`, `AGENT_HUB_DATA` (data folder), `AGENT_HUB_CODEX` (path to `codex.exe`).
 
 ## Conventions
 

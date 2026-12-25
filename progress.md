@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 02:33 - Hub database, events and identity (Phase 1, tasks 1 and 2)
+- **Asked:** build Agent Hub to the approved plan
+- **Changed:** project setup; `src/server/{config,db,migrations,events,auth}.ts`; `src/shared/types.ts`; tests; commands in `CLAUDE.md`
+- **Checked:** typecheck and build pass; 17 of 17 tests pass
+- **Problems:** starting several hubs at once on a new data folder sometimes failed with `database is locked`. `openDb` now retries; the subagent then saw 90 of 90 starts succeed. That check is not in the test suite
+- **Next:** rooms, messages and tasks; Antigravity result
+
 ## 2026-12-26 02:32 - Codex headless result, GitHub repository
 - **Asked:** commit and push finished work, creating a GitHub repository if there isn't one
 - **Changed:** working Codex command in `docs/protocol.md`; file reading tools added to the contracts and the Phase 2 plan, because Codex can't read files without its shell; private GitHub repository created

@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - The interface token lives in a file
+The terminal and web interfaces must read it after a restart, so it is in `<data folder>/ui-token`, not the database. Agent tokens are stored only as hashes. A damaged file stops the hub with a message instead of being replaced silently.
+
 ## 2026-12-26 - The hub provides file reading tools
 Codex reads files through its shell, so removing the shell leaves it blind. The hub adds `list_files`, `read_file` and `search_files`, limited to the agent's worktree. Alternative: keep Codex's sandboxed shell. Rejected because it runs commands without approval, can read files outside the worktree and can reach the hub directly.
 
