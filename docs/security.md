@@ -17,6 +17,9 @@ Your files, your logins, and your decision about what runs.
 | An agent poses as another or as you | Identity comes from the token, never from input; only the UI token can approve, merge or change limits |
 | A repo hook edited by an agent runs on commit | Hub git commands disable hooks |
 | A sandboxed Codex shell could still read other files and reach the hub on 127.0.0.1 | Codex's shell is removed, not just sandboxed; it reads files through hub tools limited to its worktree |
+| An agent the hub can't control runs something harmful | Control label on every agent, earned by a check; **Own permissions** agents need your confirmation |
+| A cloned project makes the hub start a program | Agent definitions come only from the hub and your data folder, never from a project |
+| A free model keeps or trains on your code | The definition's notice is shown before the agent is added |
 | Agent CLI hooks run commands even with the shell tool removed | Hub-run agents start without user or project hooks |
 | Secrets get committed | `.env*` and hub config files are never committed by the hub |
 | Tokens leak | Agent tokens stored hashed; none logged; all removed from command environments |
@@ -26,6 +29,7 @@ Your files, your logins, and your decision about what runs.
 ## Known limits
 
 - This is not a sandbox. `npm test` and `npm run build` run code the agents wrote, with your permissions.
+- An **Asks first** agent asks because its own program chooses to. The hub can't force it.
 - Sessions you open yourself keep their own shell and permissions. The hub controls only what goes through it.
 - Any program already running as your Windows user could read the hub's files, including the token file the terminal and web interfaces use. That includes code run by `npm test`.
 - Agents can read files in their worktree and send what they read to their model provider, as they do today.

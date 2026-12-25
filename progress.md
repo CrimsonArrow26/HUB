@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 02:41 - Architecture for any agent
+- **Asked:** support any agent, in a terminal or an IDE, such as OpenCode and Freebuff; plan the architecture and build it in phases
+- **Changed:** new `docs/agents.md`; adapter interface and `hub_` tool names in `docs/protocol.md`; control labels in `docs/security.md`; plans regrouped into Phases 0 to 8, with new Phases 4 and 5
+- **Checked:** Antigravity 1.6.3 headless: calls hub tools, resumes, has no shell, and stays in its folder once its temp folder is moved. ACP, OpenCode and Freebuff facts come from their own docs and have not been tested yet. Docs only, so no build was run
+- **Problems:** during testing Antigravity updated itself from 1.6.3 to 1.6.4. Freebuff has no headless mode, so the hub can't start it
+- **Next:** rooms, messages and tasks; process runner
+
 ## 2026-12-26 02:33 - Hub database, events and identity (Phase 1, tasks 1 and 2)
 - **Asked:** build Agent Hub to the approved plan
 - **Changed:** project setup; `src/server/{config,db,migrations,events,auth}.ts`; `src/shared/types.ts`; tests; commands in `CLAUDE.md`

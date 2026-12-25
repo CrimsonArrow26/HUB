@@ -1,5 +1,14 @@
 # Decisions
 
+## 2026-12-26 - Any agent, through four ways to connect
+The owner asked for support beyond three products, in terminals and IDEs. The core stays product-neutral. Agents connect through a native adapter, the Agent Client Protocol (ACP), MCP or plain commands. ACP was chosen as the general way to start agents because one adapter reaches 46 registry agents. Alternatives: one adapter per product (never finished), or driving terminal screens automatically (fragile, and for Freebuff it would bypass the ads that fund it). Details in `docs/agents.md`.
+
+## 2026-12-26 - Control labels instead of a blanket safety promise
+ACP agents may run commands without asking. Each agent is labelled Hub-controlled, Asks first or Own permissions, based on a check judged from the disk and hub records. Alternative: refuse agents that can't be controlled, which would exclude most of them.
+
+## 2026-12-26 - Hub tools are prefixed with hub_
+Codex and Antigravity have their own `send_message` tool.
+
 ## 2026-12-26 - The interface token lives in a file
 The terminal and web interfaces must read it after a restart, so it is in `<data folder>/ui-token`, not the database. Agent tokens are stored only as hashes. A damaged file stops the hub with a message instead of being replaced silently.
 

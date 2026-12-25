@@ -1,22 +1,34 @@
-# Phase 5: web UI
+# Phase 5: agents and IDEs you open yourself
 
-First read `.ux-profile.md`. Name the page pattern (`page-patterns` skill) before writing any page. Install `lucide-react` for icons. Uses `src/client/` from Phase 4.
+### Task 1, parallel: local MCP program
+**Files:** `src/cli/mcp-bridge.ts`, tests
+**Produces:** `hub mcp`, which passes MCP between a program that supports only local servers and the hub
 
-### Task 1: app shell
-**Files:** `vite.config.ts`, `src/web/{main,App,Connect}.tsx`, `src/web/styles.css`; static serving and one-time sign-in link in `http.ts`
-- [ ] `sign-in link works once, then the token leaves the address bar`
-- [ ] Room list, new-room form, room page, disconnected state
+- [ ] `tools behave the same through hub mcp as over HTTP`
+- [ ] `hub not running gives a clear tool error, and it recovers when the hub starts`
 
-### Task 2, parallel: room feed and task board
-**Files:** `src/web/room/{Feed,Agents,TaskBoard}.tsx`
-- [ ] Messages, agent status, tasks by stage; pause, resume, stop, reopen, merge, limits
-- [ ] `agent text is shown as text, never as HTML`
+### Task 2, parallel: command join
+**Files:** `src/cli/agent.ts`, tests
+**Produces:** `hub agent room|inbox|send|tasks|claim|submit|check|block|run|output`, with `--json`
 
-### Task 3, parallel: terminal tabs and approvals
-**Files:** `src/web/terminal/{TerminalTabs,Approvals}.tsx`
-- [ ] Live output, typing and stop; approval card with agent, folder and exact command
-- [ ] `a command printing endlessly leaves the page responsive`
+- [ ] `an agent finishes a task using only commands`
+- [ ] `message text comes from stdin or a file, so quotes and line breaks survive`
+- [ ] `errors go to stderr with a non-zero exit code`
+- [ ] `these commands work only with an agent token, never the interface token`
 
-### Task 4: finish
-- [ ] Check in a real browser at 375, 768 and 1280 px, by keyboard only, and with each empty, loading and error state
-- [ ] Run `ux-audit` and fix its findings
+### Task 3: connect a session
+**Files:** `src/server/join.ts`, tests
+**Produces:** `POST /api/rooms/:id/join`, returning setup steps: MCP address, `hub mcp` settings, or commands, plus a short instruction to paste into the agent
+
+- [ ] `setup steps work when pasted into PowerShell`, including a path with spaces
+- [ ] `steps show a token file path, never the token`; if an app can only take a token in its settings, the steps say so and use a token for that session alone
+- [ ] `disconnecting a session revokes its token`
+
+### Task 4: joined status
+- [ ] `no hub call for 2 minutes shows the session as away`
+- [ ] `message to a joined session shows "Waiting for you to prompt it"`
+- [ ] `silent session's lease expires and the task reopens`
+- [ ] `joined agents are always labelled Own permissions`
+
+### Task 5: live check
+- [ ] One IDE session through MCP and one command-only session each complete a task. Freebuff too, if the owner installs it.

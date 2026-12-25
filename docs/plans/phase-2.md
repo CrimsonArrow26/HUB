@@ -8,6 +8,8 @@
 - [ ] `JSON line split across chunks arrives whole`, including a split multi-byte character
 - [ ] `hub tokens are absent from the error text`
 
+The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapters/` may mention a product name.
+
 ### Task 2: scheduler
 **Files:** `src/server/scheduler.ts`, `src/server/prompt.ts`, `tests/scheduler.test.ts`
 **Produces:** `createScheduler(ctx, adapters): { start(); stop(); poke(agentId) }`; `buildPrompt({ agent, room, messages, tasks }): string`

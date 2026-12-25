@@ -4,7 +4,7 @@
 - [x] `node-pty` on Node 26: output, exit codes and stopping
 - [x] Claude: headless tool call, resume, no shell, file access limited to its folder
 - [x] Codex: the same
-- [ ] Antigravity: the same
-- [ ] Record working commands in `docs/protocol.md` and choices in `decisions.md`
+- [x] Antigravity: the same
+- [x] Record working commands in `docs/protocol.md` and choices in `decisions.md`
 
 **Stop point:** a platform that can't call hub tools headlessly becomes join-only. If its shell can't be restricted, the owner decides before Phase 2.

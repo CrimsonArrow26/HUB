@@ -4,37 +4,44 @@ These are fixed before parallel work starts. Changing one needs an entry in `dec
 
 ## Contracts
 
-MCP tools:
+MCP tools. The `hub_` prefix keeps them apart from built-in tools: Codex and Antigravity both have their own `send_message`.
 
 | Tool | Input | Result |
 |---|---|---|
-| `get_room` | none | goal, agents, tasks, your role |
-| `send_message` | `to`, `text`, `taskId?` | `messageId` |
-| `check_inbox` | `ackThrough?`, `waitSeconds?` (max 45) | messages |
-| `create_task` | `title`, `detail`, `role`, `dependsOn?` | `taskId` |
-| `claim_task` | `taskId` | `lease` |
-| `submit_work` | `taskId`, `lease`, `summary` | `commit` |
-| `finish_check` | `taskId`, `lease`, `verdict: pass\|changes`, `notes` | new status |
-| `block_task` | `taskId`, `lease`, `reason` | new status |
-| `list_files` | `path?` | files in your worktree, without git-ignored ones |
-| `read_file` | `path`, `fromLine?`, `lines?` | text |
-| `search_files` | `text`, `path?` | matching lines |
-| `run_command` | `command`, `background?` | `runId`, `status`, `exitCode?`, `output` |
-| `read_run` / `stop_run` | `runId`, `from?` / `runId` | output / status |
+| `hub_get_room` | none | goal, agents, tasks, your role |
+| `hub_send_message` | `to`, `text`, `taskId?` | `messageId` |
+| `hub_check_inbox` | `ackThrough?`, `waitSeconds?` (max 45) | messages |
+| `hub_create_task` | `title`, `detail`, `role`, `dependsOn?` | `taskId` |
+| `hub_claim_task` | `taskId` | `lease` |
+| `hub_submit_work` | `taskId`, `lease`, `summary` | `commit` |
+| `hub_finish_check` | `taskId`, `lease`, `verdict: pass\|changes`, `notes` | new status |
+| `hub_block_task` | `taskId`, `lease`, `reason` | new status |
+| `hub_list_files` | `path?` | files in your worktree, without git-ignored ones |
+| `hub_read_file` | `path`, `fromLine?`, `lines?` | text |
+| `hub_search_files` | `text`, `path?` | matching lines |
+| `hub_run_command` | `command`, `background?` | `runId`, `status`, `exitCode?`, `output` |
+| `hub_read_run` / `hub_stop_run` | `runId`, `from?` / `runId` | output / status |
 
-If approval takes over 45 seconds, `run_command` returns `awaiting_approval` and the agent can end its turn. The result later wakes it as a message.
+If approval takes over 45 seconds, `hub_run_command` returns `awaiting_approval` and the agent can end its turn. The result later wakes it as a message.
 
 ```ts
 interface AgentAdapter {
-  platform: 'claude' | 'codex' | 'antigravity' | 'fake';
   detect(): Promise<{ path: string; version: string } | null>;
-  runTurn(t: { sessionId?: string; cwd: string; prompt: string; hubUrl: string;
-    token: string; signal: AbortSignal; onEvent(e: TurnEvent): void }): Promise<TurnResult>;
-  joinCommand(t: { hubUrl: string; tokenFile: string }): string;
+  runTurn(t: { agentId: string; sessionId?: string; cwd: string; prompt: string; hubUrl: string;
+    token: string; signal: AbortSignal; onEvent(e: TurnEvent): void;
+    onPermission(p: PermissionRequest): Promise<'allow_once' | 'reject'> }): Promise<TurnResult>;
+  /** Ends anything kept running between turns for this agent. */
+  release(agentId: string): Promise<void>;
 }
 type TurnEvent = { type: 'text' | 'tool' | 'error'; text: string };
-type TurnResult = { sessionId: string; ok: boolean; error?: string };
+type PermissionRequest = { title: string; command?: string; paths?: string[] };
+type TurnResult =
+  | { ok: true; sessionId?: string }
+  | { ok: false; sessionId?: string; error: string;
+      kind: 'signed_out' | 'quota' | 'session_lost' | 'other' };
 ```
+
+Adapters are chosen by an agent definition's `connect` value; see [agents.md](agents.md). A platform is an open text id, not a fixed list. Join instructions come from the definition, not the adapter.
 
 Tables: `rooms, agents, messages, deliveries, tasks, runs, approvals, allowed_commands, turns, events`.
 
@@ -42,12 +49,12 @@ Tables: `rooms, agents, messages, deliveries, tasks, runs, approvals, allowed_co
 
 | From | Action | Who | To |
 |---|---|---|---|
-| `open` | `claim_task` | agent whose role matches the task | `in_progress` |
-| `in_progress` | `submit_work` | lease holder | `review` |
-| `review` | `finish_check` pass | reviewer holding the lease | `testing` |
-| `testing` | `finish_check` pass | tester holding the lease | `done` |
-| `review`, `testing` | `finish_check` changes | lease holder | `open`, notes sent to the builder |
-| `in_progress`, `review`, `testing` | `block_task` | lease holder | `blocked`, you are told |
+| `open` | `hub_claim_task` | agent whose role matches the task | `in_progress` |
+| `in_progress` | `hub_submit_work` | lease holder | `review` |
+| `review` | `hub_finish_check` pass | reviewer holding the lease | `testing` |
+| `testing` | `hub_finish_check` pass | tester holding the lease | `done` |
+| `review`, `testing` | `hub_finish_check` changes | lease holder | `open`, notes sent to the builder |
+| `in_progress`, `review`, `testing` | `hub_block_task` | lease holder | `blocked`, you are told |
 | `blocked` | reopen | you | `open` |
 | `in_progress` | lease expires | hub | `open` |
 
@@ -109,12 +116,28 @@ First turn: `codex.exe exec <flags> -`. Resume: `codex.exe exec resume <flags> <
 - Pass every flag again on resume; otherwise the sandbox falls back to read-only.
 - Without `approval_mode="approve"`, hub calls are cancelled. Without `required=true`, a turn with the hub down still reports success.
 - Without `windows.sandbox`, every edit is rejected.
-- With its shell removed, Codex can edit files but **can't read or list them**. The hub supplies `list_files`, `read_file` and `search_files`.
+- With its shell removed, Codex can edit files but **can't read or list them**. The hub supplies `hub_list_files`, `hub_read_file` and `hub_search_files`.
 - `~/.codex/AGENTS.md` still loads; no flag was found to stop it.
 - Session id: `thread.started.thread_id`. Text: `item.completed` with `item.type` `agent_message`; the last is the final answer. Hub calls: `mcp_tool_call`. Edits: `file_change`.
 - Success: `turn.completed` and exit code 0. Failure: `turn.failed.error.message`. Startup failures print only to stderr.
 - Rejected edits appear only on stderr, as `patch rejected:`. Show them in the turn's events.
 
-### Antigravity
+### Antigravity 1.6.3
 
-Test running.
+Environment: `AGY_CLI_DISABLE_AUTO_UPDATE=1`, and `TEMP` and `TMP` set to a private folder. Send the prompt on stdin as one line, `{"event":"user","message":{"content":"..."}}`, then close stdin.
+
+```
+agy --no-server --settings <file> --gemini_dir=<absolute private folder> --agent hubworker
+  --input-format stream-json --output-format stream-json [--conversation <id>]
+```
+
+- Workspace `.agents/mcp_config.json`: `{"mcpServers":{"hub":{"serverUrl":"<hub>/mcp","headers":{"Authorization":"Bearer <token>"}}}}`.
+- Workspace `.agents/agents/hubworker/agent.md` lists only file tools, with `excludeDefaultComponents: true` and `commandExecutionPolicy: off`.
+- Settings: `toolPermission: "request-review"`, `allowNonWorkspaceAccess: false`, `sharedServer: "off"`; allow `mcp(hub/<tool>)` and `write_file(<worktree>)`; deny `command(*)`, `execute_url(*)` and `read_url(*)`.
+- Always pass settings: this PC's own Antigravity settings approve everything.
+- `--gemini_dir` is undocumented. It keeps personal rules, skills, hooks and servers out, and holds the conversations, so reuse it on resume. Sign-in still works.
+- With the normal temp folder, Antigravity could write anywhere under it despite the settings.
+- Id: `conversation_id`. Text: `step_update` with `step_type: "agent_response"`. Tool calls: `step_type: "tool"`.
+- Success means `result.status` is not `ERROR`, the exit code is 0 **and** `denied_actions` is empty. A blocked permission still reports `SUCCESS`.
+- `init.tools` lists the shell even when it is removed, so it proves nothing.
+- "DONE" on a write isn't proof; the hub checks the worktree.

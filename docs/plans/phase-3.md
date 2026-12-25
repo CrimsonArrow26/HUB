@@ -26,7 +26,7 @@
 
 ### Task 3: approvals and tools
 **Files:** `src/server/approvals.ts`, additions to `mcp.ts` and `http.ts`, tests
-**Produces:** MCP `run_command`, `read_run`, `stop_run`, and `submit_work` making a commit; `POST /api/approvals/:id`, `POST /api/runs/:id/{input,stop}`, `POST /api/tasks/:id/merge`
+**Produces:** MCP `hub_run_command`, `hub_read_run`, `hub_stop_run`, and `hub_submit_work` making a commit; `POST /api/approvals/:id`, `POST /api/runs/:id/{input,stop}`, `POST /api/tasks/:id/merge`
 
 - [ ] `approved command runs the exact text shown`
 - [ ] `denied command never starts`

@@ -1,6 +1,6 @@
 # Agent Hub design
 
-Approved 2026-12-26. Tool, table and adapter contracts are in [protocol.md](protocol.md); threats are in [security.md](security.md); build steps are in [plans/](plans/).
+Approved 2026-12-26. Tool, table and adapter contracts are in [protocol.md](protocol.md); connecting any agent is covered in [agents.md](agents.md); threats are in [security.md](security.md); build steps are in [plans/](plans/).
 
 ## Context
 
@@ -14,7 +14,9 @@ Similar open-source tools exist (open-agent-bridge, Agent Room, agent-mcp-hub). 
 - Safe commands run straight away; everything else needs your click.
 - Build with subagents. Open a terminal window only when subagents run in parallel.
 
-**Not in v1:** cloud hosting, multiple users, macOS/Linux, automatic merging, other agent platforms.
+- Any agent can take part, in a terminal or an IDE (added 2026-12-26). See [agents.md](agents.md), which replaces anything here that names only three platforms.
+
+**Not in v1:** cloud hosting, multiple users, macOS/Linux, automatic merging.
 
 ## What I found on this PC
 
@@ -43,7 +45,7 @@ Similar open-source tools exist (open-agent-bridge, Agent Room, agent-mcp-hub). 
 
 One Node process. State changes and their event are written in the same transaction; the UI replays events by sequence number after a reconnect. Data and worktrees live in `%LOCALAPPDATA%\agent-hub`, outside any repo.
 
-**Dependencies (approving this plan approves these):** `fastify`, `@fastify/websocket`, `@fastify/static`, `@modelcontextprotocol/sdk`, `zod`, `node-pty`, `react`, `react-dom`, `@xterm/xterm`, `@xterm/addon-fit`, `ink`, `lucide-react`. Dev: `typescript`, `vite`, `@vitejs/plugin-react`, `vitest`, `@types/node`, `@types/react`, `@types/react-dom`. If `node-pty` fails on Node 26, use `@lydell/node-pty`.
+**Dependencies (approving this plan approves these):** `fastify`, `@fastify/websocket`, `@fastify/static`, `@modelcontextprotocol/sdk`, `zod`, `node-pty`, `react`, `react-dom`, `@xterm/xterm`, `@xterm/addon-fit`, `ink`, `lucide-react`, `@agentclientprotocol/sdk`. Dev: `typescript`, `vite`, `@vitejs/plugin-react`, `vitest`, `@types/node`, `@types/react`, `@types/react-dom`. If `node-pty` fails on Node 26, use `@lydell/node-pty`.
 
 ### Rules that matter
 
@@ -105,7 +107,8 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 | `/run <id>` | Follow one command's output; Esc goes back |
 | `/pause`, `/resume`, `/stop <agent>` | Control work |
 | `/merge <task>` | Show the diff summary, then ask before merging |
-| `/connect <platform>` | Print the command that joins a session you open |
+| `/add <agent>`, `/check <agent>` | Add an agent; test it and set its control label |
+| `/connect` | Show how to join a session you open |
 | `/web` | Open this room in the browser |
 | `/help`, `/quit` | Help; close the interface |
 
