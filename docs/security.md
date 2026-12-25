@@ -16,6 +16,7 @@ Your files, your logins, and your decision about what runs.
 | A web page calls the local hub | Bind to 127.0.0.1, check `Host` and `Origin`, require a token on every request |
 | An agent poses as another or as you | Identity comes from the token, never from input; only the UI token can approve, merge or change limits |
 | A repo hook edited by an agent runs on commit | Hub git commands disable hooks |
+| A sandboxed Codex shell could still read other files and reach the hub on 127.0.0.1 | Codex's shell is removed, not just sandboxed; it reads files through hub tools limited to its worktree |
 | Agent CLI hooks run commands even with the shell tool removed | Hub-run agents start without user or project hooks |
 | Secrets get committed | `.env*` and hub config files are never committed by the hub |
 | Tokens leak | Agent tokens stored hashed; none logged; all removed from command environments |

@@ -23,6 +23,15 @@
 - [ ] `live turn renews its lease`
 - [ ] `agent text is marked untrusted in the prompt and cannot close the marker`
 
+### Task 2b: file reading tools
+**Files:** `src/server/files.ts`, additions to `mcp.ts`, `tests/files.test.ts`. Needed because Codex can't read files once its shell is removed.
+**Produces:** `createFiles(rootOf: (agentId) => string): { list; read; search }`
+
+- [ ] `path outside the worktree is refused`: `..`, absolute, drive-relative, UNC, and a junction pointing out
+- [ ] `.env and hub config files are refused`
+- [ ] `large and binary files give a clear answer instead of their contents`
+- [ ] `an agent reads only its own worktree`
+
 ### Tasks 3 and 4, in parallel: Claude and Codex adapters
 **Files:** `src/server/adapters/claude.ts` with its test; `src/server/adapters/codex.ts` with its test. Fixtures are event streams recorded in Phase 0. Commands come from `protocol.md`.
 
@@ -33,6 +42,8 @@
 - [ ] Claude: `turn stops if the hub is not connected or an unrequested tool appears`
 - [ ] Claude: `is_error true with subtype success is a failure`
 - [ ] Claude: `unknown resume id starts a new session once`
+- [ ] Codex: `rejected edit on stderr appears as an error event`
+- [ ] Codex: `empty stdout with exit 1 reports the stderr reason`
 - [ ] Codex: `newest codex.exe is found again after its folder changes`
 
 ### Task 5: live check

@@ -16,6 +16,9 @@ MCP tools:
 | `submit_work` | `taskId`, `lease`, `summary` | `commit` |
 | `finish_check` | `taskId`, `lease`, `verdict: pass\|changes`, `notes` | new status |
 | `block_task` | `taskId`, `lease`, `reason` | new status |
+| `list_files` | `path?` | files in your worktree, without git-ignored ones |
+| `read_file` | `path`, `fromLine?`, `lines?` | text |
+| `search_files` | `text`, `path?` | matching lines |
 | `run_command` | `command`, `background?` | `runId`, `status`, `exitCode?`, `output` |
 | `read_run` / `stop_run` | `runId`, `from?` / `runId` | output / status |
 
@@ -79,9 +82,38 @@ claude -p --output-format stream-json --verbose --restricted
 - Ignore unknown event types.
 - Unproven: whether a project's `CLAUDE.md` loads under `--restricted`. Check in the Phase 2 live test.
 
-### Codex
+### Codex 0.167.0-alpha.3.2
 
-Test running.
+First turn: `codex.exe exec <flags> -`. Resume: `codex.exe exec resume <flags> <thread_id> -`. Put the token in the `HUB_TOKEN` environment variable. Pass each `key="value"` as one argument; the quotes are part of the TOML value.
+
+```
+--json --strict-config --skip-git-repo-check --ignore-user-config --ignore-rules
+-c approval_policy="never"
+-c sandbox_mode="workspace-write"
+-c windows.sandbox="unelevated"
+-c sandbox_workspace_write.exclude_tmpdir_env_var=true
+-c sandbox_workspace_write.exclude_slash_tmp=true
+-c sandbox_workspace_write.network_access=false
+--disable shell_tool --disable apps --disable plugins --disable hooks --disable memories --disable goals
+--disable image_generation --disable computer_use --disable browser_use --disable in_app_browser
+-c agents.enabled=false
+-c skills.include_instructions=false
+-c web_search="disabled"
+-c mcp_servers.hub.url="<hub>/mcp"
+-c mcp_servers.hub.bearer_token_env_var="HUB_TOKEN"
+-c mcp_servers.hub.required=true
+-c mcp_servers.hub.enabled_tools=["<tool>", ...]
+-c mcp_servers.hub.tools.<tool>.approval_mode="approve"
+```
+
+- Pass every flag again on resume; otherwise the sandbox falls back to read-only.
+- Without `approval_mode="approve"`, hub calls are cancelled. Without `required=true`, a turn with the hub down still reports success.
+- Without `windows.sandbox`, every edit is rejected.
+- With its shell removed, Codex can edit files but **can't read or list them**. The hub supplies `list_files`, `read_file` and `search_files`.
+- `~/.codex/AGENTS.md` still loads; no flag was found to stop it.
+- Session id: `thread.started.thread_id`. Text: `item.completed` with `item.type` `agent_message`; the last is the final answer. Hub calls: `mcp_tool_call`. Edits: `file_change`.
+- Success: `turn.completed` and exit code 0. Failure: `turn.failed.error.message`. Startup failures print only to stderr.
+- Rejected edits appear only on stderr, as `patch rejected:`. Show them in the turn's events.
 
 ### Antigravity
 

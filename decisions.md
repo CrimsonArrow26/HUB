@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - The hub provides file reading tools
+Codex reads files through its shell, so removing the shell leaves it blind. The hub adds `list_files`, `read_file` and `search_files`, limited to the agent's worktree. Alternative: keep Codex's sandboxed shell. Rejected because it runs commands without approval, can read files outside the worktree and can reach the hub directly.
+
 ## 2026-12-26 - UI direction
 Chosen by the owner: Linear style, WCAG 2.1 AA, utilitarian voice, Lucide icons. Alternatives offered: Raycast, Stripe or Apple Native style; AAA; warm or direct voice; Tabler or hand-drawn icons. Details in `.ux-profile.md`.
 

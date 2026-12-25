@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 02:32 - Codex headless result, GitHub repository
+- **Asked:** commit and push finished work, creating a GitHub repository if there isn't one
+- **Changed:** working Codex command in `docs/protocol.md`; file reading tools added to the contracts and the Phase 2 plan, because Codex can't read files without its shell; private GitHub repository created
+- **Checked:** Codex 0.167.0-alpha.3.2 headless: calls hub tools, resumes, has no shell, can't write outside its folder. Docs only, so no build was run
+- **Problems:** `~/.codex/AGENTS.md` can't be kept out of hub-run Codex sessions
+- **Next:** Antigravity result, then review the database and identity code
+
 ## 2026-12-26 02:31 - UX profile and Claude headless result
 - **Asked:** run the UI/UX setup for this project
 - **Changed:** added `.ux-profile.md`; UI/UX section in `CLAUDE.md`; `lucide-react` added to the approved list in `docs/design.md`; working Claude command in `docs/protocol.md`; extra tests in the Phase 2 plan
