@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 02:45 - Rooms, messages and tasks (Phase 1, tasks 3 and 4)
+- **Asked:** build Agent Hub to the approved plan, open to any agent
+- **Changed:** `src/server/{rooms,messages,tasks}.ts` and tests; shared record types and `HubError`; platform is now any text id; transition, error and limit rules in `docs/protocol.md`
+- **Checked:** typecheck passes; 53 of 53 tests pass, including two database connections racing to claim one task
+- **Problems:** found in review and moved to task 5: an agent can hold several tasks, a stage with no matching agent stalls silently, resuming doesn't reset the limits, and a goal can't be changed
+- **Next:** hub server and MCP endpoint; process runner
+
 ## 2026-12-26 02:41 - Architecture for any agent
 - **Asked:** support any agent, in a terminal or an IDE, such as OpenCode and Freebuff; plan the architecture and build it in phases
 - **Changed:** new `docs/agents.md`; adapter interface and `hub_` tool names in `docs/protocol.md`; control labels in `docs/security.md`; plans regrouped into Phases 0 to 8, with new Phases 4 and 5

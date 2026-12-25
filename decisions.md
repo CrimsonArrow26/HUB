@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-26 - Every task starts with a builder
+Tasks go builder, reviewer, tester. A separate starting role per task would need its own transitions for little gain, so `hub_create_task` won't offer it.
+
+## 2026-12-26 - One task per agent at a time
+Each agent has one worktree, so two tasks at once would mix their changes. `hub_claim_task` refuses a second one.
+
 ## 2026-12-26 - Any agent, through four ways to connect
 The owner asked for support beyond three products, in terminals and IDEs. The core stays product-neutral. Agents connect through a native adapter, the Agent Client Protocol (ACP), MCP or plain commands. ACP was chosen as the general way to start agents because one adapter reaches 46 registry agents. Alternatives: one adapter per product (never finished), or driving terminal screens automatically (fragile, and for Freebuff it would bypass the ads that fund it). Details in `docs/agents.md`.
 

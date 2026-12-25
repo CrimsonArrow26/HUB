@@ -11,7 +11,7 @@ MCP tools. The `hub_` prefix keeps them apart from built-in tools: Codex and Ant
 | `hub_get_room` | none | goal, agents, tasks, your role |
 | `hub_send_message` | `to`, `text`, `taskId?` | `messageId` |
 | `hub_check_inbox` | `ackThrough?`, `waitSeconds?` (max 45) | messages |
-| `hub_create_task` | `title`, `detail`, `role`, `dependsOn?` | `taskId` |
+| `hub_create_task` | `title`, `detail`, `dependsOn?` | `taskId` |
 | `hub_claim_task` | `taskId` | `lease` |
 | `hub_submit_work` | `taskId`, `lease`, `summary` | `commit` |
 | `hub_finish_check` | `taskId`, `lease`, `verdict: pass\|changes`, `notes` | new status |
@@ -60,9 +60,28 @@ Tables: `rooms, agents, messages, deliveries, tasks, runs, approvals, allowed_co
 
 `review` and `testing` tasks are claimed the same way and keep their status; an expired lease there only clears the holder. A task whose `dependsOn` is not `done` can't be claimed. The lease number rises on every claim and never resets.
 
+- A task's `role` says who claims it while it is `open`. Every task starts with a builder, so `builder` is the default and the only accepted value. `review` always goes to a reviewer and `testing` to a tester. Nobody reviews or tests their own work.
+- An expired lease frees the task at once: another agent can claim it before the hub's clean-up runs.
+- A paused room refuses new claims. Work already claimed can be finished.
+- The hub sends a direct message, which wakes the agent, to everyone who can claim a task when it is created, reopened, moved to `review` or `testing`, freed by an expired lease, or unblocked by its last dependency. When changes are requested, the builder gets the notes instead of that message.
+- Dependencies are set when a task is created, must already exist in the same room and can't be edited, so a cycle is impossible.
+- Limits: messages 32 KB; task detail, summary, notes and reasons 16 KB each, in UTF-8; titles one line of 200 characters.
+
+## Errors
+
+A refused request has a code and a message its sender can act on. Anything else is a bug in the hub.
+
+| Code | Meaning |
+|---|---|
+| `not_found` | No such room, agent or task in your room |
+| `forbidden` | Your role or room doesn't allow it |
+| `conflict` | Not possible in the current state, such as an already claimed task or a paused room |
+| `invalid` | The input itself is wrong |
+| `stale_lease` | You don't hold the task with that lease, or the lease ran out |
+
 ## Events
 
-Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.updated`, `message.created`, `task.updated`, `turn.updated`, `run.created`, `run.output`, `run.updated`, `approval.updated`. A client connects with `?after=<seq>` and receives everything later, then live events. `run.output` carries only byte offsets; clients fetch the text, so output is not stored twice.
+Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.updated`, `message.created`, `task.updated`, `turn.updated`, `run.created`, `run.output`, `run.updated`, `approval.updated`. A client connects with `?after=<seq>` and receives everything later, then live events. `room`, `agent`, `task` and `message` events carry the whole record after the change, as `data.room` and so on. Renewing a lease, acknowledging messages and counting messages without progress write no event of their own. `run.output` carries only byte offsets; clients fetch the text, so output is not stored twice.
 
 ## Platform commands
 

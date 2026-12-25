@@ -29,27 +29,28 @@ One subagent per task, in order. Tests use temporary databases and an injected c
 ### Task 3: rooms and messages
 **Files:** `src/server/{rooms,messages}.ts` and tests
 **Produces**
-- `createRooms(ctx): { create({ name, projectPath, goal }); addAgent({ roomId, name, platform, role, mode: 'hub' | 'joined' }); get(roomId); setPaused(roomId, reason | null) }`
-- `createMessages(ctx): { send({ roomId, from, to, text, taskId? }); pending(agentId); ack(agentId, throughId) }`
+- `Ctx = { db, events, now, newId }` in `rooms.ts`, used by every later module; `HubError` with a `code` in `src/shared/types.ts`
+- `createRooms(ctx): { create({ name, projectPath, goal }): Room; get(roomId): Room; setPaused(roomId, reason | null): Room; addAgent({ roomId, name, platform, role, mode: 'hub' | 'joined' }): Agent; agent(agentId): Agent; agents(roomId): Agent[]; agentByName(roomId, name): Agent }`. `platform` is any id of 1 to 40 lowercase letters, digits and hyphens
+- `createMessages(ctx): { send({ roomId, from, to, text, taskId? }): Message; pending(agentId): PendingMessage[]; ack(agentId, throughId): void }`. `PendingMessage` adds `direct`; only direct messages wake an agent
 
 **Tests**
-- [ ] `unacknowledged message survives restart`: close and reopen the database file
-- [ ] `ack removes only messages up to that id`
-- [ ] `broadcast reaches everyone but the sender`
-- [ ] `agent cannot message another room`
-- [ ] `message over 32 KB is refused with a clear error`
+- [x] `unacknowledged message survives restart`: close and reopen the database file
+- [x] `ack removes only messages up to that id`
+- [x] `broadcast reaches everyone but the sender`
+- [x] `agent cannot message another room`
+- [x] `message over 32 KB is refused with a clear error`
 
 ### Task 4: tasks and leases
 **Files:** `src/server/tasks.ts`, `tests/tasks.test.ts`
-**Produces:** `createTasks(ctx): { create; claim(agentId, taskId): { lease }; renew(agentId); submit(agentId, taskId, lease, { commit, summary }); finishCheck(agentId, taskId, lease, verdict, notes); block; reopen; expire(): string[] }`, following the table in `protocol.md`
+**Produces:** `createTasks(ctx): { create({ roomId, title, detail, role?, dependsOn?, createdBy }): Task; get(taskId): Task; list(roomId): Task[]; claim(agentId, taskId): { lease }; renew(agentId): void; submit(agentId, taskId, lease, { commit, summary }): Task; finishCheck(agentId, taskId, lease, verdict, notes): Task; block(agentId, taskId, lease, reason): Task; reopen(taskId): Task; expire(): string[] }`, following the table in `protocol.md`
 
 **Tests**
-- [ ] `two agents claiming one task: exactly one wins`
-- [ ] `stale lease is rejected`: A claims, 10 minutes pass, B claims with lease 2, A submits with lease 1 and is refused
-- [ ] `every transition missing from the table is refused`
-- [ ] `task with unfinished dependency cannot be claimed`
-- [ ] `requested changes reopen the task and message the builder`
-- [ ] `dependency cycle is refused`
+- [x] `two agents claiming one task: exactly one wins`
+- [x] `stale lease is rejected`: A claims, 10 minutes pass, B claims with lease 2, A submits with lease 1 and is refused
+- [x] `every transition missing from the table is refused`
+- [x] `task with unfinished dependency cannot be claimed`
+- [x] `requested changes reopen the task and message the builder`
+- [x] `dependency that is missing or in another room is refused`. Replaces `dependency cycle is refused`: a task can depend only on tasks that already exist, and dependencies can't be edited, so a cycle can't be made
 
 ### Task 5: server and MCP
 **Files:** `src/server/{http,mcp,main}.ts`, `tests/{http,mcp}.test.ts`
@@ -57,6 +58,10 @@ One subagent per task, in order. Tests use temporary databases and an injected c
 **Produces:** `buildServer(ctx): FastifyInstance` with `POST /mcp` (stateless), `GET /api/rooms/:id`, `POST /api/rooms`, `POST /api/rooms/:id/{agents,messages,tasks,pause,resume}`, `GET /ws?room=&after=`. The MCP tools for rooms, messages and tasks.
 
 **Tests**
+- [ ] `agent holding a task cannot claim another`
+- [ ] `stage nobody can take is reported to the owner once`
+- [ ] `resuming resets the turn and no-progress counts`
+- [ ] `owner changes the goal`
 - [ ] `agent token cannot use /api`
 - [ ] `foreign Origin is refused` and `foreign Host is refused`
 - [ ] `real MCP client completes create, claim, submit, review and test`
