@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 02:59 - Routing by model level and task size
+- **Asked:** a stronger model builds the major work, smaller models from any platform do light work, and turns are routed smartly
+- **Changed:** new `docs/routing.md`; protocol, coordination, design, agents docs and Phase 2, 4, 6 and 7 plans updated; adapter input accepts `model` and `effort`
+- **Checked:** Claude and Antigravity document `--model` and `--effort`; `agy models` lists its models. On a clean copy, typecheck and all tests pass
+- **Problems:** Codex model names not confirmed yet. The hub can't measure a model's ability, so the owner confirms levels
+- **Next:** router, after the hub server is finished
+
 ## 2026-12-26 02:54 - Process runner and fake agent (Phase 2, task 1)
 - **Asked:** build Agent Hub to the approved plan
 - **Changed:** `src/server/adapters/{types,process,fake}.ts`, `tests/process.test.ts` and its fixture. Starts agent programs without a shell, stops the whole process tree, hides hub tokens, and refuses `.cmd` arguments that could run a second command

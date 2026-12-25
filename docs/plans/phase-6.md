@@ -32,6 +32,7 @@
 
 - [ ] `two working agents get two panes; one gets none`
 - [ ] `panes fit side by side at 160 columns; at 60, Tab switches between them`
+- [ ] `each task shows its size, assigned agent and the reason`
 - [ ] `usage shows percent, reset time and age, or "Not reported"`
 - [ ] `status line shows who has the turn and who is waiting`
 

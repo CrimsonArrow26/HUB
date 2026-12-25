@@ -11,9 +11,10 @@ MCP tools. The `hub_` prefix keeps them apart from built-in tools: Codex and Ant
 | `hub_get_room` | none | goal, agents, tasks, your role |
 | `hub_send_message` | `to`, `text`, `taskId?` | `messageId` |
 | `hub_check_inbox` | `ackThrough?`, `waitSeconds?` (max 45) | messages |
-| `hub_create_task` | `title`, `detail`, `dependsOn?` | `taskId` |
+| `hub_create_task` | `title`, `detail`, `size?: light\|standard\|major`, `dependsOn?` | `taskId` |
 | `hub_claim_task` | `taskId` | `lease`, detail, plan, latest notes |
-| `hub_submit_plan` | `taskId`, `lease`, `plan` | new status |
+| `hub_submit_plan` | `taskId`, `lease`, `plan`, `size`, `parts?: { title, plan, size, when: before\|after }[]` | new status, ids of the parts |
+| `hub_ask_helper` | `question`, `taskId?` | who was asked, or that nobody is free |
 | `hub_return_to_planner` | `taskId`, `lease`, `reason` | new status |
 | `hub_submit_work` | `taskId`, `lease`, `summary` | `commit` |
 | `hub_finish_check` | `taskId`, `lease`, `verdict: pass\|changes`, `notes` | new status |
@@ -33,7 +34,7 @@ interface AgentAdapter {
   detect(): Promise<{ path: string; version: string } | null>;
   runTurn(t: { agentId: string; sessionId?: string; cwd: string;
     /** 'read' unless the agent holds the turn. */
-    access: 'read' | 'write'; prompt: string; hubUrl: string;
+    access: 'read' | 'write'; model?: string; effort?: string; prompt: string; hubUrl: string;
     token: string; signal: AbortSignal; onEvent(e: TurnEvent): void;
     onPermission(p: PermissionRequest): Promise<'allow_once' | 'reject'> }): Promise<TurnResult>;
   /** Ends anything kept running between turns for this agent. */
@@ -79,11 +80,13 @@ Tables: `rooms, agents, messages, deliveries, tasks, runs, approvals, allowed_co
 - Agents have one or more roles: planner, builder, reviewer, tester. The builder of a task never reviews or tests it.
 - A task can be planned at any time, but can't be built until everything in `dependsOn` is `done`.
 - An agent holds one task at a time.
+- The hub assigns each stage to one agent, and only that agent can claim it; see [routing.md](routing.md).
+- Parts of a split plan start at `ready`. `before` parts must be done before the main task is built; `after` parts wait for it.
 - Building and testing also need the folder turn; see [coordination.md](coordination.md).
 - An expired lease frees the task at once: another agent can claim it before the hub's clean-up runs.
 - A paused room refuses new claims. Work already claimed can be finished.
 - The hub sends a direct message, which wakes the agent, to everyone who can claim a task when it is created, reopened, moved to its next stage, freed by an expired lease, or unblocked by its last dependency. When changes are requested, the builder gets the notes instead of that message.
-- Dependencies are set when a task is created, must already exist in the same room and can't be edited, so a cycle is impossible.
+- Dependencies are set when a task is created and must already exist in the same room. The only later change is adding the new parts of a split plan, so a cycle is impossible.
 - Limits: messages 32 KB; task detail, plan, summary, notes and reasons 16 KB each, in UTF-8; titles one line of 200 characters.
 
 ## Errors

@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Route work by model level and task size, with fixed rules
+Owner's choice: strong models for major work, small ones for light work, to save usage limits. The hub decides with fixed rules instead of asking a model, so routing costs nothing and each choice can be explained. Levels are suggested and the owner can change them, because the hub can't measure a model's ability. Major work waits for a strong agent's limit to reset rather than going to a light one, unless the owner assigns it.
+
 ## 2026-12-26 - One shared folder with turns, not a worktree per agent
 Owner's choice. All agents work in the project folder and only the turn holder can change files. This avoids duplicate folders and merging between agents; the cost is that only one agent builds at a time, while others plan and review. The database decides who has the turn and `.hub/turn.json` shows it, because a file alone can't stop two programs taking it at once. Replaces the worktree design.
 

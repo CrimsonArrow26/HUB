@@ -14,7 +14,7 @@ All agents work in the project folder itself, on a branch called `hub/<room>`. O
 | Anything done by a hub-started agent labelled **Own permissions** | |
 
 - The turn belongs to a task lease. It passes on when the work is submitted, returned, blocked or finished, or the lease runs out. A command waiting for your approval keeps it.
-- Waiting agents queue in order; the hub wakes the next one.
+- Waiting agents queue; the hub wakes the next one in the order given in [routing.md](routing.md).
 - Each turn has a rising number, and actions from an older turn are refused.
 - One room at a time can be active in a project folder.
 
@@ -70,6 +70,7 @@ Reason...
 `open → planning → ready → in_progress → review → testing → done`
 
 - Every task starts with a planner. The builder receives the plan with the task.
+- The planner also sets the task's size and can split off light parts, so strong agents do only the hard work. See [routing.md](routing.md).
 - A plan states the goal, the files to change, the steps, how to check the result, and the risks.
 - A builder, reviewer or tester who finds the plan is wrong returns the task to the planner with a reason.
 - An agent can have several roles, so two agents are enough: one plans, reviews and tests, and the other builds. The builder never checks its own work.

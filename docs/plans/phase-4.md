@@ -24,6 +24,7 @@ Read `docs/agents.md` first. Comes after Phase 3 because permission requests nee
 - [ ] `file request outside the project folder is refused, and so is a write without the turn`
 - [ ] `auth_required pauses the agent with sign-in steps`
 - [ ] `agent that writes junk, hangs or exits fails its turn and leaves the hub running`
+- [ ] `model and thought level are set through the agent's own options, if it has them`
 - [ ] `context size and cost are recorded when sent`
 - [ ] `idle agent is stopped after 10 minutes and resumes on its next turn`
 

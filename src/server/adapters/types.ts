@@ -14,6 +14,10 @@ export type TurnInput = {
   cwd: string;
   /** 'read' unless the agent holds the turn. */
   access: 'read' | 'write';
+  /** The product's own model name. Without it, the product's default is used. */
+  model?: string;
+  /** The product's own reasoning setting, such as `high`. */
+  effort?: string;
   prompt: string;
   hubUrl: string;
   token: string;

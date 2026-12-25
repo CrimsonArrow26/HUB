@@ -78,6 +78,7 @@ Built-in ones ship in `src/agents/`. Yours go in `<data folder>/agents/*.json` a
 
 - `connect` is `native`, `acp`, `mcp` or `command`. `id` uses lowercase letters, digits and hyphens.
 - The hub runs only the program named here, without a shell. Projects can't supply definitions, so a cloned repo can't make the hub run something.
+- `models` is optional: a list of `{ "id", "level" }` that suggests a level for each model.
 - `notice` appears when the agent is added. Use it for data collection by free models.
 - `hub agents` lists what is defined and installed. `hub agents --all` also shows the public ACP registry with each agent's install command.
 - The hub never downloads or installs an agent. It shows the command and you run it.

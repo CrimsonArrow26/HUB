@@ -59,6 +59,8 @@ One Node process. State changes and their event are written in the same transact
 - `open → planning → ready → in_progress → review → testing → done`, plus `blocked`. Every task is planned before it is built.
 - Claiming gives a 10-minute lease with a rising number. Hub calls and a live hub-run turn renew it. Updates using an old number are rejected.
 
+**Routing** (full rules in [routing.md](routing.md)): strong models plan and build major work, smaller ones do light work, tests and quick lookups. The hub picks the agent from its level, usage limits and company, and shows the reason. Fixed rules decide, so routing uses no model turns.
+
 **Limits:** 40 turns per goal, 6 agent-to-agent messages in a row without task progress, 20 minutes per turn. Reaching one pauses the room until you resume it. Adjustable per room.
 
 **One folder, one turn** (full rules in [coordination.md](coordination.md))
@@ -110,6 +112,8 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 | `/run <id>` | Follow one command's output; Esc goes back |
 | `/pause`, `/resume`, `/stop <agent>` | Control work |
 | `/terminals` | Fill the window with one pane per working agent |
+| `/level <agent> <level>`, `/model <agent> <model>` | Change an agent's level or model |
+| `/assign <task> <agent>` | Choose the agent for the next stage yourself |
 | `/usage` | Usage limits of every agent, with reset times |
 | `/notes [file]` | Read the shared notes |
 | `/merge` | Show unfinished tasks and the diff summary, then ask before merging |

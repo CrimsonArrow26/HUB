@@ -18,6 +18,23 @@
 
 The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapters/` may mention a product name.
 
+### Task 1b: routing
+**Files:** `src/server/router.ts`, changes to `tasks.ts`, `rooms.ts`, `migrations.ts` and `mcp.ts`, `tests/router.test.ts`. Comes after Phase 1 Task 5 and before the scheduler. Rules are in `docs/routing.md`.
+**Produces:** `pickAgent({ stage, task, agents, usage, now }): { agentId, reason } | { waitUntil?, reason }` and `nextTurn(queue): agentId`, both without side effects; agents gain `model`, `effort` and `level`; tasks gain `size`, `assignedTo` and `assignReason`
+
+- [ ] `level needed for every stage and size`, checked against the table
+- [ ] `major build goes to the strong agent, light build to the light one`
+- [ ] `strong agent at 80% is kept for major work`
+- [ ] `major work waits for the reset instead of going to a light agent`, and tells the owner when
+- [ ] `room without a strong agent uses its strongest and says so once`
+- [ ] `review prefers another company`
+- [ ] `only the assigned agent can claim, and an unclaimed stage moves on after 5 minutes`
+- [ ] `task sent back twice moves up one size`
+- [ ] `split plan creates ready parts in the right order`
+- [ ] `nobody waits for the turn more than three passes`
+- [ ] `helper question goes to a free light agent and never needs the turn`
+- [ ] `same input always gives the same choice and reason`
+
 ### Task 2: scheduler
 **Files:** `src/server/scheduler.ts`, `src/server/prompt.ts`, `tests/scheduler.test.ts`
 **Produces:** `createScheduler(ctx, adapters): { start(); stop(); poke(agentId) }`; `buildPrompt({ agent, room, messages, tasks }): string`

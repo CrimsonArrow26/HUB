@@ -13,6 +13,7 @@ First read `.ux-profile.md`. Name the page pattern (`page-patterns` skill) befor
 - [ ] `agent text is shown as text, never as HTML`
 - [ ] Add-agent page: installed agents first, then the registry; control label, data notice and install command shown
 
+- [ ] Agent model, effort and level can be changed; tasks show size, assigned agent and reason, and can be reassigned; first-time pass rate per size
 - [ ] Usage limits per agent with reset time and age; shared notes; turn holder and queue
 
 ### Task 3, parallel: terminal tabs and approvals
