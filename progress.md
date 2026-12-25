@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 03:08 - Hub server and planner-first tasks (Phase 1 complete)
+- **Asked:** build the hub; tasks start with a planner; no separate work folders
+- **Changed:** `src/server/{http,mcp,main}.ts`; planner stage, several roles per agent, one task per agent, notice when nobody can take a stage; `npm start`; `node-pty` 1.1.0 added; old adapter types removed. Report: `reports/02-hub-server.md`
+- **Checked:** build and 128 of 128 tests pass on a clean copy; the real program was started, called and stopped with Ctrl+C
+- **Problems:** `hub_submit_work` still takes a commit hash from the agent until Phase 3. No real agent product or browser has connected yet
+- **Next:** shared notes, usage limits, folder turns; adapters, file tools and terminal are in progress
+
 ## 2026-12-26 02:59 - Routing by model level and task size
 - **Asked:** a stronger model builds the major work, smaller models from any platform do light work, and turns are routed smartly
 - **Changed:** new `docs/routing.md`; protocol, coordination, design, agents docs and Phase 2, 4, 6 and 7 plans updated; adapter input accepts `model` and `effort`

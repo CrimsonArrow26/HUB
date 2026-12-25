@@ -1,0 +1,301 @@
+import { createServer, type Server as NetServer } from 'node:net';
+import { isAbsolute } from 'node:path';
+import websocket from '@fastify/websocket';
+import fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { agentModes, HubError, roles, type HubErrorCode, type Message } from '../shared/types.ts';
+import type { Auth, Identity } from './auth.ts';
+import { createMcp, parseInput, recipientId } from './mcp.ts';
+import { createMessages } from './messages.ts';
+import { createRooms, type Ctx } from './rooms.ts';
+import { createTasks } from './tasks.ts';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** Set before any route runs. */
+    identity: Identity | null;
+  }
+}
+
+/** Room for the longest text the hub accepts, even when JSON escapes every character. */
+const MAX_BODY_BYTES = 256 * 1024;
+const RECENT_MESSAGES = 100;
+/** How long a request may hold up closing the hub. */
+const CLOSE_TIMEOUT_MS = 1000;
+
+/** A browser can't set headers on a WebSocket, so it offers the token as an extra subprotocol. */
+const WS_PROTOCOL = 'agent-hub';
+const WS_TOKEN_PREFIX = 'agent-hub.token.';
+
+/** Events read from the database and sent at a time. */
+const EVENT_PAGE = 100;
+/** A client that takes longer than this to receive one page is cut off when more events arrive. */
+const MAX_PAGE_MS = 10_000;
+
+const statusCodes: Record<HubErrorCode, number> = {
+  invalid: 400, forbidden: 403, not_found: 404, conflict: 409, stale_lease: 409,
+};
+
+const newRoom = z.strictObject({
+  name: z.string().max(200),
+  projectPath: z.string().refine(isAbsolute, 'Give the full path of the project folder.'),
+  goal: z.string().default(''),
+});
+const newAgent = z.strictObject({
+  name: z.string(), platform: z.string(), roles: z.array(z.enum(roles)), mode: z.enum(agentModes),
+});
+const newMessage = z.strictObject({ to: z.string(), text: z.string(), taskId: z.string().optional() });
+const newTask = z.strictObject({ title: z.string(), detail: z.string(), dependsOn: z.array(z.string()).optional() });
+const newGoal = z.strictObject({ goal: z.string() });
+const pause = z.strictObject({ reason: z.string().max(1000).default('Paused by you') });
+const wsQuery = z.object({
+  room: z.string(),
+  after: z.string().regex(/^\d{1,15}$/, 'Give the number of the last event you received.').default('0').transform(Number),
+});
+
+type WithId = { Params: { id: string } };
+
+/** Call `startServer` to listen, or `close` to stop. The caller closes the database. */
+export function buildServer(ctx: Ctx & { auth: Auth }): FastifyInstance {
+  const { db, events, auth } = ctx;
+  const rooms = createRooms(ctx);
+  const messages = createMessages(ctx);
+  const tasks = createTasks(ctx);
+  const closing = new AbortController();
+  const mcp = createMcp(ctx, closing.signal);
+  const selectRecent = db.sql.prepare(`
+    SELECT id, room_id AS roomId, sender AS "from", recipient AS "to", text, task_id AS taskId, created_at AS createdAt
+    FROM messages WHERE room_id = ? ORDER BY id DESC LIMIT ${RECENT_MESSAGES}
+  `);
+  const selectLastSeq = db.sql.prepare('SELECT coalesce(max(seq), 0) AS seq FROM events WHERE room_id = ?');
+
+  // Fastify's own request log stays off: it could record tokens.
+  const app = fastify({ bodyLimit: MAX_BODY_BYTES });
+  // JSON only. Besides, a web page can send text/plain to another site without asking first.
+  app.removeContentTypeParser('text/plain');
+  app.decorateRequest('identity', null);
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof HubError) {
+      return reply.code(statusCodes[error.code]).send({ error: error.code, message: error.message });
+    }
+    const status = error instanceof Error && 'statusCode' in error ? Number(error.statusCode) : 500;
+    if (status >= 400 && status < 500) return reply.code(status).send({ error: 'invalid', message: (error as Error).message });
+    console.error('Request failed:', error);
+    return reply.code(500).send({ error: 'internal', message: 'Something went wrong in the hub.' });
+  });
+  app.setNotFoundHandler((_request, reply) =>
+    reply.code(404).send({ error: 'not_found', message: 'There is nothing at this address.' }),
+  );
+
+  app.register(websocket, {
+    options: {
+      // Never answer with the protocol that carries the token.
+      handleProtocols: (offered: Set<string>) => (offered.has(WS_PROTOCOL) ? WS_PROTOCOL : false),
+      // Clients only listen.
+      maxPayload: 1024,
+      closeTimeout: CLOSE_TIMEOUT_MS,
+    },
+    preClose(done) {
+      closing.abort();
+      for (const client of app.websocketServer.clients) client.close(1001, 'The hub is closing.');
+      setTimeout(() => app.server.closeAllConnections(), CLOSE_TIMEOUT_MS).unref();
+      done();
+    },
+  });
+
+  // Runs before the body is read, for every address, including unknown ones and WebSocket handshakes. It comes
+  // after the plugin's own hook, without which the plugin leaves the connection of a refused handshake open.
+  app.after(() => app.addHook('onRequest', async (request, reply) => {
+    checkOrigin(request);
+    const path = request.routeOptions.url;
+    request.identity = auth.identify(path === '/ws' ? webSocketToken(request) : request.headers.authorization);
+    if (!request.identity) {
+      const message = 'This request needs a valid token.';
+      return reply.code(401).header('www-authenticate', 'Bearer').send({ error: 'unauthorized', message });
+    }
+    if ((request.identity.kind === 'agent') !== (path === '/mcp')) {
+      throw new HubError('forbidden', 'This token does not work here. Agent tokens work only on /mcp, and the interface token everywhere else.');
+    }
+  }));
+
+  // In a plugin of their own, because routes must come after the WebSocket plugin has loaded.
+  app.register(async (app) => {
+    app.post('/mcp', (request, reply) => {
+      const { identity, raw, body } = request;
+      if (identity?.kind !== 'agent') throw new Error('An agent route ran without an agent.');
+      const { agentId } = identity;
+      const { authorization } = request.headers;
+      const isStillAllowed = () => {
+        const current = auth.identify(authorization);
+        return current?.kind === 'agent' && current.agentId === agentId;
+      };
+      reply.hijack();
+      mcp.handle({ request: raw, response: reply.raw, body, agentId, isStillAllowed }).catch((error: unknown) => {
+        console.error('MCP request failed:', error);
+        reply.raw.destroy();
+      });
+    });
+    // No sessions, so there is no stream to open with GET and nothing to end with DELETE.
+    app.route({
+      method: ['GET', 'DELETE'],
+      url: '/mcp',
+      handler: (_request, reply) =>
+        reply.code(405).header('allow', 'POST').send({ error: 'invalid', message: 'Send MCP requests with POST.' }),
+    });
+
+    app.get('/api/rooms', () => ({ rooms: rooms.list() }));
+    app.post('/api/rooms', (request, reply) => {
+      const room = rooms.create(parseInput(newRoom, request.body));
+      return reply.code(201).send({ room });
+    });
+    app.get<WithId>('/api/rooms/:id', ({ params: { id } }) => ({
+      room: rooms.get(id),
+      agents: rooms.agents(id),
+      tasks: tasks.list(id),
+      messages: selectRecent.all(id).reverse() as Message[],
+      /** Connect to /ws with this as `after` to hear everything that follows. */
+      seq: Number(selectLastSeq.get(id)?.seq),
+    }));
+    app.post<WithId>('/api/rooms/:id/agents', ({ params, body }, reply) => {
+      const input = parseInput(newAgent, body);
+      const added = db.tx(() => {
+        const agent = rooms.addAgent({ roomId: params.id, ...input });
+        const token = auth.issueAgent(agent.id);
+        tasks.tellWaiting(agent.id);
+        return { agent, token };
+      });
+      return reply.code(201).send(added);
+    });
+    app.post<WithId>('/api/rooms/:id/messages', ({ params: { id }, body }, reply) => {
+      const { to, text, taskId } = parseInput(newMessage, body);
+      const message = messages.send({ roomId: id, from: 'user', to: recipientId(rooms, id, to), text, taskId });
+      return reply.code(201).send({ message });
+    });
+    app.post<WithId>('/api/rooms/:id/tasks', ({ params: { id }, body }, reply) => {
+      const task = tasks.create({ roomId: id, ...parseInput(newTask, body), createdBy: 'user' });
+      return reply.code(201).send({ task });
+    });
+    app.post<WithId>('/api/rooms/:id/goal', ({ params: { id }, body }) => ({
+      room: rooms.setGoal(id, parseInput(newGoal, body).goal),
+    }));
+    app.post<WithId>('/api/rooms/:id/pause', ({ params: { id }, body }) => ({
+      room: rooms.setPaused(id, parseInput(pause, body ?? {}).reason),
+    }));
+    app.post<WithId>('/api/rooms/:id/resume', ({ params: { id } }) => ({ room: rooms.setPaused(id, null) }));
+    app.post<WithId>('/api/tasks/:id/reopen', ({ params: { id } }) => ({ task: tasks.reopen(id) }));
+
+    const readQuery = (request: FastifyRequest) => parseInput(wsQuery, request.query);
+    app.get('/ws', {
+      websocket: true,
+      // Answers a bad request with a status code, before the connection becomes a WebSocket.
+      preValidation: async (request) => void rooms.get(readQuery(request).room),
+    }, (socket, request) => {
+      const { room, after } = readQuery(request);
+      streamEvents(ctx, socket, room, after);
+    });
+  });
+
+  return app;
+}
+
+/** Holds a port on this PC only, before anything else is opened. Port 0 picks a free one. */
+export async function reservePort(port: number): Promise<NetServer> {
+  // Not ready to answer yet, so hang up; the client can try again.
+  const server = createServer((socket) => socket.destroy());
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', resolve);
+  });
+  return server;
+}
+
+/** Starts answering requests on a port from `reservePort`. Returns the hub's address. */
+export async function startServer(app: FastifyInstance, reserved: NetServer): Promise<string> {
+  await app.ready();
+  const listening = new Promise((resolve, reject) => {
+    app.server.once('listening', resolve);
+    app.server.once('error', reject);
+  });
+  // Takes over the open port, so no other program can get it in between.
+  app.server.listen(reserved);
+  await listening;
+  return `http://127.0.0.1:${portOf(app.server)}`;
+}
+
+function portOf(server: NetServer): number {
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('The server is not listening on a port.');
+  return address.port;
+}
+
+/** Stops web pages: they can reach this port, but can't hide where they come from. */
+function checkOrigin(request: FastifyRequest): void {
+  const { host, origin } = request.headers;
+  const own = ['127.0.0.1', 'localhost'].map((name) => new URL(`http://${name}:${request.socket.localPort ?? 0}`));
+  if (!own.some((url) => url.host === host)) throw new HubError('forbidden', 'Unknown Host header.');
+  if (origin !== undefined && !own.some((url) => url.origin === origin)) {
+    throw new HubError('forbidden', 'Requests from this origin are not allowed.');
+  }
+}
+
+/** An `Authorization` value, taken from the subprotocols if the header is missing. */
+function webSocketToken({ headers }: FastifyRequest): string | undefined {
+  if (headers.authorization !== undefined) return headers.authorization;
+  const offered = headers['sec-websocket-protocol']?.split(',').map((protocol) => protocol.trim());
+  const token = offered?.find((protocol) => protocol.startsWith(WS_TOKEN_PREFIX))?.slice(WS_TOKEN_PREFIX.length);
+  return token && `Bearer ${token}`;
+}
+
+/** The parts of a `ws` socket used here; that package has no types of its own. */
+type Socket = {
+  readyState: number;
+  OPEN: number;
+  send(data: string, done: (error?: Error) => void): void;
+  close(code: number, reason: string): void;
+  on(event: 'close', fn: () => void): void;
+};
+
+/**
+ * Sends every event of a room after `after`, stored ones first. Live events are read from the database
+ * like the rest; hearing about one only says there is more to read. So the order can't change, nothing
+ * is missed or sent twice, and at most one page waits in memory.
+ */
+function streamEvents({ events, now }: Ctx, socket: Socket, roomId: string, after: number): void {
+  let last = after;
+  /** When the page on its way was sent, or null if there is none. */
+  let sentAt: number | null = null;
+
+  function sendNext(): void {
+    if (sentAt !== null || socket.readyState !== socket.OPEN) return;
+    const page = events.after(roomId, last, EVENT_PAGE);
+    const end = page.at(-1);
+    if (!end) return;
+    sentAt = now();
+    last = end.seq;
+    for (const event of page) {
+      socket.send(JSON.stringify(event), (error) => {
+        if (error || event !== end) return;
+        sentAt = null;
+        try {
+          sendNext();
+        } catch (failure) {
+          console.error('Reading events failed:', failure);
+          socket.close(1011, 'Something went wrong in the hub.');
+        }
+      });
+    }
+  }
+
+  const unsubscribe = events.subscribe((event) => {
+    if (event.roomId !== roomId) return;
+    if (sentAt !== null && now() - sentAt > MAX_PAGE_MS) {
+      unsubscribe();
+      socket.close(1013, 'Too far behind. Connect again with the last seq you received.');
+      return;
+    }
+    sendNext();
+  });
+  socket.on('close', unsubscribe);
+  sendNext();
+}

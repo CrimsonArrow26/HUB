@@ -1,0 +1,393 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync } from 'node:fs';
+import { request, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
+import type { Socket } from 'node:net';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { openDb } from '../src/server/db.ts';
+import { startHub } from '../src/server/main.ts';
+import type { HubEvent } from '../src/shared/types.ts';
+import { tempDir, testServer } from './helpers.ts';
+
+type Reply = { status: number; headers: IncomingHttpHeaders; text: string };
+
+/** Unlike `fetch`, this can send any Host and Origin. */
+function send(url: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const sent = request(url, { method: options.method ?? 'GET', headers: options.headers });
+    sent.on('error', reject);
+    sent.on('response', (response) => {
+      let text = '';
+      response.setEncoding('utf8').on('data', (chunk) => (text += chunk));
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, headers: response.headers, text }));
+    });
+    sent.on('upgrade', (response, socket) => {
+      socket.destroy();
+      resolve({ status: 101, headers: response.headers, text: '' });
+    });
+    sent.end(options.body);
+  });
+}
+
+const handshake = {
+  connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+};
+
+/** Connects as a browser does, with the token in the subprotocols. */
+function listen(url: string, token: string, room: string, after?: number) {
+  const query = after === undefined ? '' : `&after=${after}`;
+  const socket = new WebSocket(`${url.replace('http', 'ws')}/ws?room=${room}${query}`, ['agent-hub', `agent-hub.token.${token}`]);
+  const received: HubEvent[] = [];
+  const waiting: Array<() => void> = [];
+  socket.addEventListener('message', ({ data }) => {
+    received.push(JSON.parse(String(data)));
+    for (const check of waiting) check();
+  });
+  const closed = new Promise<{ code: number; reason: string }>((resolve) => {
+    socket.addEventListener('close', ({ code, reason }) => resolve({ code, reason }));
+  });
+  /** Resolves once this many events have arrived. */
+  const count = (wanted: number) =>
+    new Promise<HubEvent[]>((resolve) => {
+      const check = () => received.length >= wanted && resolve(received);
+      waiting.push(check);
+      check();
+    });
+  onTestFinished(() => socket.close());
+  return { socket, received, closed, count };
+}
+
+test('every request needs a token, checked before the body is read', async () => {
+  const { url, auth, addAgent } = await testServer();
+  const { id, token } = addAgent('bo', ['builder']);
+  auth.revoke(id);
+  const json = { 'content-type': 'application/json' };
+  for (const path of ['/mcp', '/api/rooms', '/nothing']) {
+    for (const body of ['{ broken', 'x'.repeat(300 * 1024)]) {
+      for (const headers of [json, { ...json, authorization: `Bearer ${token}` }, { ...json, authorization: auth.uiToken() }]) {
+        const reply = await send(url + path, { method: 'POST', headers, body });
+        expect(reply.status).toBe(401);
+        expect(JSON.parse(reply.text).error).toBe('unauthorized');
+      }
+    }
+  }
+  expect((await send(`${url}/api/rooms?token=${auth.uiToken()}`)).status).toBe(401);
+  expect((await send(`${url}/api/rooms`, { headers: { 'sec-websocket-protocol': `agent-hub.token.${auth.uiToken()}` } })).status).toBe(401);
+  expect((await send(`${url}/api/rooms`, { method: 'OPTIONS' })).status).toBe(401);
+});
+
+test('agent token cannot use /api, and the interface token cannot use /mcp', async () => {
+  const { api, room, addAgent } = await testServer();
+  const { token } = addAgent('bo', ['builder']);
+  for (const [method, path] of [
+    ['GET', '/api/rooms'], ['GET', `/api/rooms/${room}`], ['POST', `/api/rooms/${room}/agents`],
+    ['POST', `/api/rooms/${room}/resume`], ['POST', '/api/tasks/x/reopen'], ['GET', `/ws?room=${room}`],
+  ] as const) {
+    expect(await api(method, path, undefined, token), path).toMatchObject({ status: 403, body: { error: 'forbidden' } });
+  }
+  expect((await api('POST', '/mcp', {})).status).toBe(403);
+  expect((await api('GET', '/nothing')).status).toBe(404);
+});
+
+test('foreign Origin is refused', async () => {
+  const { url, auth, room } = await testServer();
+  const authorization = `Bearer ${auth.uiToken()}`;
+  const { port } = new URL(url);
+  const rooms = (origin: string) => send(`${url}/api/rooms`, { headers: { authorization, origin } });
+  const socket = (origin: string) => send(`${url}/ws?room=${room}`, { headers: { ...handshake, authorization, origin } });
+  for (const origin of ['http://evil.example', 'null', 'http://127.0.0.1', `https://127.0.0.1:${port}`, `http://127.0.0.1:${port}.evil.example`]) {
+    const reply = await rooms(origin);
+    expect(reply.status, origin).toBe(403);
+    expect(Object.keys(reply.headers).join()).not.toMatch(/access-control/);
+    expect((await socket(origin)).status, origin).toBe(403);
+  }
+  for (const origin of [url, `http://localhost:${port}`]) {
+    const reply = await rooms(origin);
+    expect(reply.status, origin).toBe(200);
+    expect(Object.keys(reply.headers).join()).not.toMatch(/access-control/);
+    expect((await socket(origin)).status, origin).toBe(101);
+  }
+});
+
+test('foreign Host is refused', async () => {
+  const { url, auth, room } = await testServer();
+  const authorization = `Bearer ${auth.uiToken()}`;
+  const { port } = new URL(url);
+  const rooms = (host: string) => send(`${url}/api/rooms`, { headers: { authorization, host } });
+  for (const host of ['evil.example', `evil.example:${port}`, '127.0.0.1', '127.0.0.1:1', `127.0.0.1.evil.example:${port}`]) {
+    expect((await rooms(host)).status, host).toBe(403);
+    const reply = await send(`${url}/ws?room=${room}`, { headers: { ...handshake, authorization, host } });
+    expect(reply.status, host).toBe(403);
+  }
+  expect((await rooms(`localhost:${port}`)).status).toBe(200);
+});
+
+test('bad requests get a clear status and change nothing', async () => {
+  const { url, api, auth, room, ctx } = await testServer();
+  const authorization = `Bearer ${auth.uiToken()}`;
+  const path = `/api/rooms/${room}/messages`;
+  const before = ctx.events.after(room, 0, 100);
+  const post = (type: string | undefined, body: string) =>
+    send(url + path, { method: 'POST', headers: { authorization, ...(type && { 'content-type': type }) }, body });
+  const message = JSON.stringify({ to: 'all', text: 'hi' });
+  expect((await post('application/json', '{ broken')).status).toBe(400);
+  expect((await post('application/json', 'null')).status).toBe(400);
+  expect((await post('application/json', '')).status).toBe(400);
+  expect((await post('application/json', JSON.stringify({ to: 'all', text: 'x'.repeat(256 * 1024) }))).status).toBe(413);
+  for (const type of ['text/plain', 'application/x-www-form-urlencoded', undefined]) {
+    expect((await post(type, message)).status, type).toBe(415);
+  }
+
+  const refused = async (status: number, error: string, at: string, body?: unknown) =>
+    expect(await api('POST', at, body), at).toMatchObject({ status, body: { error, message: expect.any(String) } });
+  await refused(400, 'invalid', path, { to: 'all' });
+  await refused(400, 'invalid', path, { to: 'all', text: 'hi', from: 'hub' });
+  await refused(400, 'invalid', path, { to: 'user', text: 'hi' });
+  await refused(404, 'not_found', path, { to: 'nobody', text: 'hi' });
+  await refused(404, 'not_found', '/api/rooms/missing/messages', { to: 'all', text: 'hi' });
+  await refused(404, 'not_found', '/api/rooms/missing/pause');
+  await refused(404, 'not_found', '/api/tasks/missing/reopen');
+  await refused(400, 'invalid', `/api/rooms/${room}/goal`, { goal: ' ' });
+  await refused(400, 'invalid', `/api/rooms/${room}/agents`, { name: 'a', platform: 'fake', roles: ['boss'], mode: 'hub' });
+  await refused(400, 'invalid', `/api/rooms/${room}/agents`, { name: 'a', platform: 'fake', roles: [], mode: 'hub' });
+  await refused(400, 'invalid', '/api/rooms', { name: 'x', projectPath: 'relative\\folder' });
+  expect((await api('GET', '/api/rooms/missing')).status).toBe(404);
+  expect(ctx.events.after(room, 0, 100)).toEqual(before);
+});
+
+test('unexpected failure is logged but not shown', async () => {
+  const { api, ctx, room } = await testServer();
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  onTestFinished(() => log.mockRestore());
+  ctx.db.sql.exec("CREATE TRIGGER fail BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'secret detail'); END");
+  const reply = await api('POST', `/api/rooms/${room}/messages`, { to: 'all', text: 'hi' });
+  expect(reply).toEqual({ status: 500, body: { error: 'internal', message: 'Something went wrong in the hub.' } });
+  expect(log).toHaveBeenCalledOnce();
+});
+
+test('owner runs a room over HTTP', async () => {
+  const { api, auth, ctx, messages, tasks } = await testServer();
+  const created = await api('POST', '/api/rooms', { name: 'Blog', projectPath: 'C:\\my blog' });
+  expect(created).toMatchObject({ status: 201, body: { room: { name: 'Blog', goal: '' } } });
+  const path = `/api/rooms/${created.body.room.id}`;
+
+  const task = await api('POST', `${path}/tasks`, { title: 'Posts', detail: 'List them' });
+  expect(task).toMatchObject({ status: 201, body: { task: { title: 'Posts', createdBy: 'user', status: 'open' } } });
+  const agent = { name: 'pat', platform: 'opencode', roles: ['planner', 'reviewer'], mode: 'joined' };
+  const added = await api('POST', `${path}/agents`, agent);
+  expect(added).toMatchObject({ status: 201, body: { agent } });
+  const { agent: { id: agentId }, token } = added.body;
+  expect(auth.identify(`Bearer ${token}`)).toEqual({ kind: 'agent', agentId, roomId: created.body.room.id });
+  expect(messages.pending(agentId)).toMatchObject([{ from: 'hub', taskId: task.body.task.id, direct: true }]);
+  expect(await api('POST', `${path}/agents`, agent)).toMatchObject({ status: 409, body: { error: 'conflict' } });
+
+  expect(await api('POST', `${path}/messages`, { to: 'PAT', text: 'Hello' })).toMatchObject({
+    status: 201, body: { message: { from: 'user', to: agentId, text: 'Hello' } },
+  });
+  expect((await api('POST', `${path}/goal`, { goal: 'Show posts' })).body.room.goal).toBe('Show posts');
+  expect((await api('POST', `${path}/pause`)).body.room.pausedReason).toBe('Paused by you');
+  expect((await api('POST', `${path}/pause`, { reason: 'Lunch' })).body.room.pausedReason).toBe('Lunch');
+  expect((await api('POST', `${path}/resume`)).body.room.pausedReason).toBeNull();
+  tasks.block(agentId, task.body.task.id, tasks.claim(agentId, task.body.task.id).lease, 'Which posts?');
+  expect((await api('POST', `/api/tasks/${task.body.task.id}/reopen`)).body.task.status).toBe('open');
+
+  const { status, body } = await api('GET', path);
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ room: { goal: 'Show posts' }, agents: [{ name: 'pat' }], tasks: [{ status: 'open' }] });
+  const stored = ctx.events.after(created.body.room.id, 0, 1000);
+  expect(body.messages).toEqual(stored.filter((event) => event.type === 'message.created').map((event) => event.data.message));
+  expect(body.seq).toBe(stored.at(-1)?.seq);
+  expect(JSON.stringify([body, stored])).not.toContain(token);
+  expect((await api('GET', '/api/rooms')).body.rooms.map((room: { name: string }) => room.name)).toEqual(['Shop', 'Blog']);
+});
+
+test('websocket takes the token as a subprotocol and never sends it back', async () => {
+  const { url, auth, room, ctx } = await testServer();
+  const { socket, count } = listen(url, auth.uiToken(), room);
+  expect(await count(1)).toEqual(ctx.events.after(room, 0, 10));
+  expect(socket.protocol).toBe('agent-hub');
+
+  const protocols = [`agent-hub.token.${auth.uiToken()}`, `agent-hub.token.${auth.uiToken()}, agent-hub`];
+  for (const protocol of protocols) {
+    const reply = await send(`${url}/ws?room=${room}`, { headers: { ...handshake, 'sec-websocket-protocol': protocol } });
+    expect(reply.status).toBe(101);
+    expect(JSON.stringify(reply.headers)).not.toContain(auth.uiToken());
+  }
+});
+
+test('websocket handshake is refused before it connects', async () => {
+  const { url, auth, room, addAgent } = await testServer();
+  const connect = async (query: string, headers: Record<string, string>) =>
+    (await send(`${url}/ws${query}`, { headers: { ...handshake, ...headers } })).status;
+  const ui = { authorization: `Bearer ${auth.uiToken()}` };
+  expect(await connect(`?room=${room}`, {})).toBe(401);
+  expect(await connect(`?room=${room}&token=${auth.uiToken()}`, {})).toBe(401);
+  expect(await connect(`?room=${room}`, { 'sec-websocket-protocol': 'agent-hub, agent-hub.token.wrong' })).toBe(401);
+  expect(await connect(`?room=${room}`, { authorization: `Bearer ${addAgent('bo', ['builder']).token}` })).toBe(403);
+  expect(await connect('?room=missing', ui)).toBe(404);
+  for (const query of ['', `?room=${room}&after=-1`, `?room=${room}&after=x`, `?room=${room}&after=`, `?room=${room}&room=${room}`]) {
+    expect(await connect(query, ui), query).toBe(400);
+  }
+  expect(await connect(`?room=${room}&after=0`, ui)).toBe(101);
+});
+
+test('websocket sends stored events, then live ones, in order and once each', async () => {
+  const { url, auth, room, ctx, rooms } = await testServer();
+  const other = rooms.create({ name: 'Other', projectPath: 'C:\\other', goal: '' }).id;
+  const append = (count: number) =>
+    ctx.db.tx(() => {
+      for (let n = 0; n < count; n++) {
+        ctx.events.append(room, 'turn.updated', { n });
+        ctx.events.append(other, 'turn.updated', { n });
+      }
+    });
+  append(350);
+  const { socket, count, received } = listen(url, auth.uiToken(), room);
+  // Lands while stored pages are still being sent.
+  let more = 5;
+  socket.addEventListener('message', () => {
+    if (more-- > 0) append(30);
+  });
+  await count(1 + 350 + 150);
+  append(1);
+  await count(1 + 350 + 150 + 1);
+  expect(received).toEqual(ctx.events.after(room, 0, 10_000));
+});
+
+test('websocket client reconnecting with after= misses nothing', async () => {
+  const { url, auth, room, ctx } = await testServer();
+  const append = () => ctx.events.append(room, 'turn.updated', {});
+  append();
+  const first = listen(url, auth.uiToken(), room);
+  await first.count(2);
+  append();
+  const last = (await first.count(3)).at(-1);
+  first.socket.close();
+  await first.closed;
+  append();
+  append();
+  const second = listen(url, auth.uiToken(), room, last?.seq);
+  await second.count(2);
+  append();
+  await second.count(3);
+  expect([...first.received, ...second.received]).toEqual(ctx.events.after(room, 0, 100));
+});
+
+test('client that stops reading is cut off, and the others carry on', async () => {
+  const { app, url, auth, room, ctx } = await testServer();
+  const good = listen(url, auth.uiToken(), room);
+  await good.count(1);
+  const stuck = request(`${url}/ws?room=${room}`, { headers: { ...handshake, authorization: `Bearer ${auth.uiToken()}` } });
+  stuck.end();
+  const [, socket] = (await once(stuck, 'upgrade')) as [IncomingMessage, Socket];
+  socket.on('error', () => {});
+  onTestFinished(() => void socket.destroy());
+  socket.pause();
+
+  const text = 'x'.repeat(100 * 1024);
+  const append = (count: number, data: object) =>
+    ctx.db.tx(() => {
+      for (let n = 0; n < count; n++) ctx.events.append(room, 'turn.updated', { ...data });
+    });
+  // More than the connection can hold, so the rest waits for a reader that never comes.
+  append(200, { text });
+  await good.count(201);
+  // A burst alone cuts nobody off.
+  append(2000, {});
+  await good.count(2201);
+  // Only one page of 100 waits in memory; the other 10 MB stays in the database.
+  const buffered = [...app.websocketServer.clients].map((client) => client.bufferedAmount);
+  expect(Math.max(...buffered)).toBeLessThan(11 * 1024 * 1024);
+  expect(Math.max(...buffered)).toBeGreaterThan(1024 * 1024);
+  ctx.clock.now += 10_001;
+  append(1, {});
+  await good.count(2202);
+  // Reading again shows how the hub ended it: with a close frame, or by dropping the connection.
+  socket.resume();
+  await once(socket, 'close');
+  append(1, {});
+  expect((await good.count(2203)).map((event) => event.seq)).toEqual(ctx.events.after(room, 0, 5000).map((event) => event.seq));
+});
+
+test('client leaving during replay is forgotten', async () => {
+  const { url, auth, room, ctx } = await testServer();
+  ctx.db.tx(() => {
+    for (let n = 0; n < 1000; n++) ctx.events.append(room, 'turn.updated', { text: 'x'.repeat(10_000) });
+  });
+  const log = vi.spyOn(console, 'error');
+  onTestFinished(() => log.mockRestore());
+  const subscribe = vi.spyOn(ctx.events, 'subscribe');
+  const { socket, count, closed, received } = listen(url, auth.uiToken(), room);
+  await count(1);
+  socket.close();
+  await closed;
+  expect(received.length).toBeLessThan(1001);
+  expect(subscribe).toHaveBeenCalledOnce();
+  ctx.events.append(room, 'turn.updated', {});
+  expect(log).not.toHaveBeenCalled();
+});
+
+test('closing the server ends open connections, even stuck ones', async () => {
+  const { app, url, auth, room } = await testServer();
+  const { count, closed } = listen(url, auth.uiToken(), room);
+  await count(1);
+  const unfinished = request(`${url}/api/rooms`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${auth.uiToken()}`, 'content-type': 'application/json', 'content-length': '100' },
+  });
+  const dropped = once(unfinished, 'error');
+  const arrived = once(app.server, 'request');
+  unfinished.write('{');
+  await arrived;
+  await app.close();
+  expect(await closed).toEqual({ code: 1001, reason: 'The hub is closing.' });
+  await dropped;
+});
+
+const main = fileURLToPath(new URL('../src/server/main.ts', import.meta.url));
+
+test('second hub exits naming the port and leaves the first running', async () => {
+  const hub = await startHub({ port: 0, dataDir: tempDir() });
+  onTestFinished(() => hub.close());
+  const { port } = new URL(hub.url);
+  const dataDir = join(tempDir(), 'never made');
+  const second = spawn(process.execPath, [main], { env: { ...process.env, AGENT_HUB_PORT: port, AGENT_HUB_DATA: dataDir } });
+  let output = '';
+  second.stdout.on('data', (chunk) => (output += chunk));
+  second.stderr.on('data', (chunk) => (output += chunk));
+  const [code] = await once(second, 'close');
+  expect(code).toBe(1);
+  expect(output).toContain(`Port ${port} is already in use`);
+  expect(output).not.toMatch(/\n\s+at /);
+  // It gave up before touching any data.
+  expect(existsSync(dataDir)).toBe(false);
+  expect((await send(`${hub.url}/api/rooms`)).status).toBe(401);
+});
+
+test('hub frees expired tasks on a timer, and closes for a restart', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  onTestFinished(() => void vi.useRealTimers());
+  const dataDir = tempDir();
+  const hub = await startHub({ port: 0, dataDir });
+  const db = openDb(join(dataDir, 'hub.db'));
+  onTestFinished(() => db.close());
+  db.sql.exec(`
+    INSERT INTO rooms (id, name, project_path, goal, created_at) VALUES ('r', 'r', 'C:', '', 0);
+    INSERT INTO agents (id, room_id, name, platform, roles, mode, created_at) VALUES ('a', 'r', 'a', 'fake', '["planner"]', 'hub', 0);
+    INSERT INTO tasks (id, room_id, title, detail, status, lease, holder_id, lease_expires_at, created_by, created_at, updated_at)
+      VALUES ('t', 'r', 't', 'd', 'planning', 1, 'a', 1, 'user', 0, 0);
+  `);
+  const status = () => db.sql.prepare('SELECT status FROM tasks').get()?.status;
+  vi.advanceTimersByTime(29_000);
+  expect(status()).toBe('planning');
+  vi.advanceTimersByTime(1000);
+  expect(status()).toBe('open');
+
+  await hub.close();
+  const port = Number(new URL(hub.url).port);
+  const again = await startHub({ port, dataDir });
+  expect(again.url).toBe(hub.url);
+  await again.close();
+});

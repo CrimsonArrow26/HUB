@@ -3,10 +3,14 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
+import { createAuth } from '../src/server/auth.ts';
 import { openDb, type Db } from '../src/server/db.ts';
 import { createEvents } from '../src/server/events.ts';
-import type { Ctx } from '../src/server/rooms.ts';
-import { HubError, type HubErrorCode } from '../src/shared/types.ts';
+import { buildServer, reservePort, startServer } from '../src/server/http.ts';
+import { createMessages } from '../src/server/messages.ts';
+import { createRooms, type Ctx } from '../src/server/rooms.ts';
+import { createTasks } from '../src/server/tasks.ts';
+import { HubError, type HubErrorCode, type Role } from '../src/shared/types.ts';
 
 /** Vitest runs these cleanups last-first, so databases close before their folder is deleted. */
 export function tempDir(): string {
@@ -24,6 +28,8 @@ export function tempDb(dir = tempDir()): Db {
 /** Move time forward by changing `clock.now`. */
 export function testCtx(dir?: string): Ctx & { clock: { now: number } } {
   const db = tempDb(dir);
+  // These tests don't pull the plug, so skip waiting for the disk on every commit.
+  db.sql.exec('PRAGMA synchronous = OFF');
   const clock = { now: 1_000_000 };
   const now = () => clock.now;
   return { db, events: createEvents(db, now), now, newId: randomUUID, clock };
@@ -49,6 +55,31 @@ export function addRoom(db: Db, id: string): void {
 
 export function addAgent(db: Db, id: string, roomId: string): void {
   db.sql
-    .prepare('INSERT INTO agents (id, room_id, name, platform, role, mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(id, roomId, id, 'fake', 'builder', 'hub', 0);
+    .prepare('INSERT INTO agents (id, room_id, name, platform, roles, mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(id, roomId, id, 'fake', '["builder"]', 'hub', 0);
+}
+
+/** A running server on a free port, with one room. It stops when the test ends. */
+export async function testServer() {
+  const dir = tempDir();
+  const ctx = testCtx(dir);
+  const auth = createAuth(ctx.db, dir);
+  const app = buildServer({ ...ctx, auth });
+  const url = await startServer(app, await reservePort(0));
+  onTestFinished(() => app.close());
+
+  const rooms = createRooms(ctx);
+  const room = rooms.create({ name: 'Shop', projectPath: 'C:\\shop', goal: 'Add a cart' }).id;
+  const addAgent = (name: string, roles: Role[], roomId = room) => {
+    const agent = rooms.addAgent({ roomId, name, platform: 'fake', roles, mode: 'joined' });
+    return { id: agent.id, token: auth.issueAgent(agent.id) };
+  };
+  /** Sends JSON as the owner, unless given another token. */
+  async function api(method: string, path: string, body?: unknown, token = auth.uiToken()) {
+    const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const response = await fetch(url + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: response.status, body: (await response.json()) as any };
+  }
+  return { ctx, auth, app, url, api, rooms, messages: createMessages(ctx), tasks: createTasks(ctx), room, addAgent };
 }

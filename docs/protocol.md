@@ -105,6 +105,15 @@ A refused request has a code and a message its sender can act on. Anything else 
 
 Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.updated`, `message.created`, `task.updated`, `turn.updated`, `turn.output`, `folder_turn.updated`, `note.added`, `usage.updated`, `run.created`, `run.output`, `run.updated`, `approval.updated`. A client connects with `?after=<seq>` and receives everything later, then live events. `room`, `agent`, `task` and `message` events carry the whole record after the change, as `data.room` and so on. Renewing a lease, acknowledging messages and counting messages without progress write no event of their own. `run.output` carries only byte offsets; clients fetch the text, so output is not stored twice.
 
+## HTTP and WebSocket
+
+- Agent tokens work only on `POST /mcp`. The interface token works only on `/api` and `/ws`.
+- `GET /api/rooms/:id` returns the room, agents, tasks, last 100 messages and `seq`. Connect to `/ws?room=<id>&after=<seq>` for everything later, one event per frame.
+- A browser can't set headers on a WebSocket, so it offers two subprotocols: `agent-hub` and `agent-hub.token.<token>`. The hub answers only `agent-hub`. Other clients use `Authorization: Bearer`. A token in the URL is refused.
+- A client over 10 seconds behind is closed with 1013 and can reconnect with its last `seq`. Closing the hub sends 1001.
+- Errors are `{ error, message }`: 400 invalid, 401 no valid token, 403 forbidden, 404 not found, 409 conflict or stale lease, 413 too large, 415 not JSON, 500 internal.
+- MCP tool errors read `code: message`.
+
 ## Platform commands
 
 Proven in Phase 0. Spawn the program directly, without a shell, in the project folder. Send the prompt on stdin.

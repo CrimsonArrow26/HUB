@@ -16,6 +16,8 @@ Run these side by side before every commit:
 - `npm test`
 - `npm run build` (same check as typecheck until the web UI exists)
 
+`npm start` runs the hub.
+
 Settings: `AGENT_HUB_PORT`, `AGENT_HUB_DATA` (data folder), `AGENT_HUB_CODEX` (path to `codex.exe`).
 
 ## Conventions

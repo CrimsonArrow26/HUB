@@ -60,13 +60,15 @@ One subagent per task, in order. Tests use temporary databases and an injected c
 **Produces:** `buildServer(ctx): FastifyInstance` with `POST /mcp` (stateless), `GET /api/rooms/:id`, `POST /api/rooms`, `POST /api/rooms/:id/{agents,messages,tasks,pause,resume}`, `GET /ws?room=&after=`. The MCP tools for rooms, messages and tasks.
 
 **Tests**
-- [ ] `agent holding a task cannot claim another`
-- [ ] `stage nobody can take is reported to the owner once`
-- [ ] `resuming resets the turn and no-progress counts`
-- [ ] `owner changes the goal`
-- [ ] `agent token cannot use /api`
-- [ ] `foreign Origin is refused` and `foreign Host is refused`
-- [ ] `real MCP client completes create, claim, submit, review and test`
-- [ ] `check_inbox waits, then returns when a message arrives`
-- [ ] `websocket client reconnecting with after= misses nothing`
-- [ ] `second hub exits naming port 4777 and leaves the first running`
+- [x] `agent holding a task cannot claim another`
+- [x] `stage nobody can take is reported to the owner once`
+- [x] `resuming resets the turn and no-progress counts`
+- [x] `owner changes the goal`
+- [x] `agent token cannot use /api`
+- [x] `foreign Origin is refused` and `foreign Host is refused`
+- [x] `real MCP client completes create, claim, submit, review and test`
+- [x] `check_inbox waits, then returns when a message arrives`
+- [x] `websocket client reconnecting with after= misses nothing`
+- [x] `second hub exits naming port 4777 and leaves the first running`
+
+Until Phase 3, `hub_submit_work` takes a `commit` hash from the agent. After that the hub makes the commit.

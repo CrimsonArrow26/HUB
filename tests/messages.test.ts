@@ -9,7 +9,7 @@ function setup(dir = tempDir()) {
   const messages = createMessages(ctx);
   const addRoom = () => rooms.create({ name: 'Room', projectPath: 'C:\\project', goal: '' }).id;
   const addAgent = (roomId: string, name: string) =>
-    rooms.addAgent({ roomId, name, platform: 'fake', role: 'builder', mode: 'hub' }).id;
+    rooms.addAgent({ roomId, name, platform: 'fake', roles: ['builder'], mode: 'hub' }).id;
   const room = addRoom();
   const [a, b, c] = [addAgent(room, 'a'), addAgent(room, 'b'), addAgent(room, 'c')];
   const texts = (agentId: string) => messages.pending(agentId).map((message) => message.text);

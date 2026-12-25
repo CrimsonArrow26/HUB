@@ -23,7 +23,7 @@ export const migrations: readonly string[] = [
     room_id TEXT NOT NULL REFERENCES rooms (id),
     name TEXT NOT NULL COLLATE NOCASE,
     platform TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('builder', 'reviewer', 'tester')),
+    roles TEXT NOT NULL, -- JSON array, never empty
     mode TEXT NOT NULL CHECK (mode IN ('hub', 'joined')),
     status TEXT NOT NULL DEFAULT 'idle',
     status_reason TEXT,
@@ -41,13 +41,14 @@ export const migrations: readonly string[] = [
     room_id TEXT NOT NULL REFERENCES rooms (id),
     title TEXT NOT NULL,
     detail TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('builder', 'reviewer', 'tester')),
     status TEXT NOT NULL DEFAULT 'open'
-      CHECK (status IN ('open', 'in_progress', 'review', 'testing', 'done', 'blocked')),
+      CHECK (status IN ('open', 'planning', 'ready', 'in_progress', 'review', 'testing', 'done', 'blocked')),
     depends_on TEXT NOT NULL DEFAULT '[]', -- JSON array of task ids
     lease INTEGER NOT NULL DEFAULT 0, -- rises on every claim, never resets
     holder_id TEXT REFERENCES agents (id),
     lease_expires_at INTEGER,
+    plan TEXT,
+    planner_id TEXT REFERENCES agents (id), -- wrote the plan, and hears why a task is returned
     builder_id TEXT REFERENCES agents (id), -- receives requested changes
     commit_sha TEXT,
     summary TEXT,
