@@ -63,21 +63,21 @@ The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapter
 **Files:** `src/server/notes.ts`, additions to `mcp.ts` and `http.ts`, `tests/notes.test.ts`
 **Produces:** `createNotes(ctx): { add({ roomId, by, file, title, text, taskId? }): Note; list(roomId, file) }`
 
-- [ ] `entry starts with the time, agent name and role`
-- [ ] `ten agents adding at once lose nothing`
-- [ ] `text cannot imitate another entry's heading`
-- [ ] `owner's hand edits stay, and an outside change is mentioned`
-- [ ] `submitted plan appears in plan.md, and finished steps in progress.md`
-- [ ] `.hub folder that is a junction to somewhere else is refused`
+- [x] `entry starts with the time, agent name and role`
+- [x] `ten agents adding at once lose nothing`
+- [x] `text cannot imitate another entry's heading`
+- [x] `owner's hand edits stay, and an outside change is mentioned`
+- [x] `submitted plan appears in plan.md, and finished steps in progress.md`
+- [x] `.hub folder that is a junction to somewhere else is refused`
 
 ### Task 2d: usage limits
 **Files:** `src/server/usage.ts`, `tests/usage.test.ts`
 **Produces:** `createUsage(ctx, adapters): { record(platform, usage); list(roomId) }`
 
-- [ ] `agents of one product share a figure`
-- [ ] `agent without data shows as not reported, never as zero`
-- [ ] `90% warns once per window`
-- [ ] `agent at its limit pauses until the reset time, and its task is freed`
+- [x] `agents of one product share a figure`
+- [x] `agent without data shows as not reported, never as zero`
+- [x] `90% warns once per window`
+- [x] `agent at its limit pauses until the reset time, and its task is freed`
 
 ### Tasks 3 and 4, in parallel: Claude and Codex adapters
 **Files:** `src/server/adapters/claude.ts` with its test; `src/server/adapters/codex.ts` with its test. Fixtures are event streams recorded in Phase 0. Commands come from `protocol.md`.

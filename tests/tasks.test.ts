@@ -5,7 +5,7 @@ import { createMessages } from '../src/server/messages.ts';
 import { createRooms } from '../src/server/rooms.ts';
 import { createTasks } from '../src/server/tasks.ts';
 import type { Message, Role, TaskStatus } from '../src/shared/types.ts';
-import { codeOf, tempDir, testCtx } from './helpers.ts';
+import { codeOf, tempDir, tempProject, testCtx } from './helpers.ts';
 
 const TEN_MINUTES = 10 * 60 * 1000;
 const work = { commit: 'abc123', summary: 'Added the cart' };
@@ -15,7 +15,7 @@ function setup(dir = tempDir()) {
   const rooms = createRooms(ctx);
   const messages = createMessages(ctx);
   const tasks = createTasks(ctx);
-  const room = rooms.create({ name: 'Shop', projectPath: 'C:\\shop', goal: 'Add a cart' }).id;
+  const room = rooms.create({ name: 'Shop', projectPath: tempProject(dir), goal: 'Add a cart' }).id;
   const addAgent = (name: string, roles: Role | Role[], roomId = room) =>
     rooms.addAgent({ roomId, name, platform: 'fake', roles: [roles].flat(), mode: 'hub' }).id;
   const [planner, builder, reviewer, tester] = [
@@ -590,7 +590,7 @@ test('stage nobody can take is reported to the owner once', () => {
   const rooms = createRooms(ctx);
   const messages = createMessages(ctx);
   const tasks = createTasks(ctx);
-  const room = rooms.create({ name: 'Shop', projectPath: 'C:\\shop', goal: '' }).id;
+  const room = rooms.create({ name: 'Shop', projectPath: tempProject(), goal: '' }).id;
   const add = (name: string, ...roles: Role[]) =>
     rooms.addAgent({ roomId: room, name, platform: 'fake', roles, mode: 'hub' }).id;
   const told = () =>

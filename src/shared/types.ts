@@ -44,6 +44,8 @@ export type Agent = {
   mode: AgentMode;
   status: AgentStatus;
   statusReason: string | null;
+  /** When its account can be used again, or null if no usage limit is reached. Separate from `status`. */
+  limitedUntil: number | null;
   lastSeenAt: number | null;
   createdAt: number;
 };
@@ -92,6 +94,51 @@ export type Task = {
   updatedAt: number;
 };
 
+/** The notes agents can add to. */
+export const agentNoteFiles = ['decisions', 'risks', 'questions', 'findings'] as const;
+export type AgentNoteFile = (typeof agentNoteFiles)[number];
+
+/** Each is `<name>.md` in the project's `.hub` folder. The hub alone writes the plan and progress. */
+export const noteFiles = ['plan', ...agentNoteFiles, 'progress'] as const;
+export type NoteFile = (typeof noteFiles)[number];
+
+export type Note = {
+  id: string;
+  roomId: string;
+  file: NoteFile;
+  /** The agent's id, then its name and roles when it wrote the note. */
+  by: string;
+  byName: string;
+  byRoles: Role[];
+  title: string;
+  text: string;
+  taskId: string | null;
+  createdAt: number;
+};
+
+export type UsageLimit = {
+  /** The window or model it covers, such as "5 hours". */
+  label: string;
+  /** 0 to 100. */
+  usedPercent: number;
+  /** Null if the product doesn't say. */
+  resetsAt: number | null;
+  /** When the product last reported this figure. */
+  reportedAt: number;
+};
+
+/** Agents of one platform share its account, so they have the same `limits`. */
+export type AgentUsage = {
+  agentId: string;
+  platform: Platform;
+  /** Null means not reported, which says nothing about how much is used. */
+  limits: UsageLimit[] | null;
+  /** The agent's own session, not the account. Null means not reported. */
+  contextUsed: number | null;
+  contextSize: number | null;
+  cost: string | null;
+};
+
 export type TurnStatus = 'running' | 'ok' | 'failed' | 'interrupted';
 
 export type RunStatus = 'awaiting_approval' | 'denied' | 'running' | 'exited' | 'stopped' | 'interrupted';
@@ -104,6 +151,10 @@ export const eventTypes = [
   'message.created',
   'task.updated',
   'turn.updated',
+  'turn.output',
+  'folder_turn.updated',
+  'note.added',
+  'usage.updated',
   'run.created',
   'run.output',
   'run.updated',

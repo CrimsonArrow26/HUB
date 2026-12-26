@@ -1,5 +1,6 @@
 import { HubError, type Agent, type Role, type Task, type TaskStatus, type Verdict } from '../shared/types.ts';
 import { createMessages } from './messages.ts';
+import { createNotes, localTime } from './notes.ts';
 import { checkText, createRooms, type Ctx } from './rooms.ts';
 
 export type Tasks = {
@@ -20,6 +21,8 @@ export type Tasks = {
   /** Tells an agent that just joined about the tasks already waiting for someone like it. */
   tellWaiting(agentId: string): void;
   claim(agentId: string, taskId: string): { lease: number };
+  /** Frees the task the agent holds, as if its lease had run out. */
+  release(agentId: string): void;
   /** Extends the agent's lease if it hasn't run out. */
   renew(agentId: string): void;
   submitPlan(agentId: string, taskId: string, lease: number, plan: string): Task;
@@ -48,6 +51,7 @@ export function createTasks(ctx: Ctx): Tasks {
   const { db, events, now, newId } = ctx;
   const rooms = createRooms(ctx);
   const messages = createMessages(ctx);
+  const notes = createNotes(ctx);
   const insertTask = db.sql.prepare(`
     INSERT INTO tasks (id, room_id, title, detail, depends_on, created_by, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -121,6 +125,11 @@ export function createTasks(ctx: Ctx): Tasks {
     const fix = isOnlyBuilder ? `Add another ${stage.role}, because nobody checks their own work.` : `Add a ${stage.role}.`;
     const text = `"${title}" is ready ${stage.ready}, but no agent in this room can take it. ${fix}`;
     messages.send({ roomId, from: 'hub', to: 'user', text, taskId });
+  }
+
+  /** Adds a finished stage to the shared notes. This never stops the task: problems with the file are handled there. */
+  function noteProgress({ roomId, title, id: taskId }: Task, by: string, text: string): void {
+    notes.add({ roomId, by, file: 'progress', title, text, taskId });
   }
 
   /** Only building waits for the tasks this one depends on. Planning can start earlier. */
@@ -200,6 +209,9 @@ export function createTasks(ctx: Ctx): Tasks {
         }
         const reason = reasonNotToClaim(agent, task);
         if (reason) throw reason;
+        if (agent.mode === 'hub' && agent.limitedUntil !== null) {
+          throw new HubError('conflict', `Your account has reached its usage limit until ${localTime(agent.limitedUntil)}, so you can't claim tasks before then. End your turn.`);
+        }
         const current = held(agentId);
         if (current) {
           throw new HubError('conflict', `You already hold "${current.title}" (task ${current.id}, lease ${current.lease}). Finish or block it before claiming another.`);
@@ -217,6 +229,12 @@ export function createTasks(ctx: Ctx): Tasks {
         return { lease };
       });
     },
+    release(agentId) {
+      db.tx(() => {
+        const task = held(agentId);
+        if (task) tellClaimers(change(task, released(task)));
+      });
+    },
     renew(agentId) {
       // No event: this happens on every hub call and changes nothing a person needs to see.
       const at = now();
@@ -229,6 +247,8 @@ export function createTasks(ctx: Ctx): Tasks {
         checkStatus(task, 'given a plan', ['planning']);
         // Notes on the last attempt are answered by the new plan.
         const next = change(task, { ...noHolder, status: 'ready', plan, plannerId: agentId, notes: null });
+        notes.add({ roomId: next.roomId, by: agentId, file: 'plan', title: next.title, text: plan, taskId });
+        noteProgress(next, agentId, 'Planned. The plan is in plan.md.');
         tellClaimers(next);
         return next;
       });
@@ -240,26 +260,29 @@ export function createTasks(ctx: Ctx): Tasks {
         const task = getHeld(agentId, taskId, lease);
         checkStatus(task, 'submitted', ['in_progress']);
         const next = change(task, { ...noHolder, status: 'review', commit, summary });
+        noteProgress(next, agentId, `Built in commit ${commit}.\n\n${summary}`);
         tellClaimers(next);
         return next;
       });
     },
-    finishCheck(agentId, taskId, lease, verdict, notes) {
-      if (verdict === 'changes' || notes.trim()) checkText('Notes', notes, MAX_TEXT_KB);
+    finishCheck(agentId, taskId, lease, verdict, checkNotes) {
+      if (verdict === 'changes' || checkNotes.trim()) checkText('Notes', checkNotes, MAX_TEXT_KB);
       return db.tx(() => {
         const task = getHeld(agentId, taskId, lease);
         checkStatus(task, 'reviewed or tested', ['review', 'testing']);
 
         if (verdict === 'changes') {
-          const next = change(task, { ...noHolder, status: 'ready', notes });
-          const text = `${rooms.agent(agentId).name} asked for changes to "${task.title}". Claim task ${task.id} to make them. Notes:\n\n${notes}`;
+          const next = change(task, { ...noHolder, status: 'ready', notes: checkNotes });
+          const text = `${rooms.agent(agentId).name} asked for changes to "${task.title}". Claim task ${task.id} to make them. Notes:\n\n${checkNotes}`;
           if (task.builderId) messages.send({ roomId: task.roomId, from: 'hub', to: task.builderId, text, taskId });
           tellClaimers(next, task.builderId ?? undefined);
           return next;
         }
 
         const status = task.status === 'review' ? 'testing' : 'done';
-        const next = change(task, { ...noHolder, status, notes: notes.trim() ? notes : null });
+        const next = change(task, { ...noHolder, status, notes: checkNotes.trim() ? checkNotes : null });
+        const passed = status === 'testing' ? 'Review passed.' : 'Tests passed. The task is done.';
+        noteProgress(next, agentId, `${passed}\n\n${checkNotes}`);
         if (status === 'testing') {
           tellClaimers(next);
         } else {

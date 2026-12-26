@@ -8,7 +8,7 @@ MCP tools. The `hub_` prefix keeps them apart from built-in tools: Codex and Ant
 
 | Tool | Input | Result |
 |---|---|---|
-| `hub_get_room` | none | goal, agents, tasks, your role |
+| `hub_get_room` | none | goal, agents, tasks, your role and your own usage limits |
 | `hub_send_message` | `to`, `text`, `taskId?` | `messageId` |
 | `hub_check_inbox` | `ackThrough?`, `waitSeconds?` (max 45) | messages |
 | `hub_create_task` | `title`, `detail`, `size?: light\|standard\|major`, `dependsOn?` | `taskId` |
@@ -19,7 +19,7 @@ MCP tools. The `hub_` prefix keeps them apart from built-in tools: Codex and Ant
 | `hub_submit_work` | `taskId`, `lease`, `summary` | `commit` |
 | `hub_finish_check` | `taskId`, `lease`, `verdict: pass\|changes`, `notes` | new status |
 | `hub_block_task` | `taskId`, `lease`, `reason` | new status |
-| `hub_add_note` | `file: decisions\|risks\|questions\|findings`, `title`, `text`, `taskId?` | the entry as written |
+| `hub_add_note` | `file: decisions\|risks\|questions\|findings`, `title`, `text`, `taskId?` | the entry as written, and a warning if it isn't in the file yet |
 | `hub_read_diff` | `taskId` | the task's committed changes |
 | `hub_list_files` | `path?` | files in the project, without git-ignored ones |
 | `hub_read_file` | `path`, `fromLine?`, `lines?` | text |
@@ -57,7 +57,7 @@ type TurnResult =
 
 Adapters are chosen by an agent definition's `connect` value; see [agents.md](agents.md). A platform is an open text id, not a fixed list. Join instructions come from the definition, not the adapter.
 
-Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals, allowed_commands, turns, folder_turns, notes, usage, events`.
+Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals, allowed_commands, turns, folders, folder_turns, notes, note_files, usage, agent_usage, events`.
 
 ## Task transitions
 
@@ -84,6 +84,8 @@ Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals
 - Parts of a split plan start at `ready`. `before` parts must be done before the main task is built; `after` parts wait for it.
 - Building and testing also need the folder turn; see [coordination.md](coordination.md).
 - An expired lease frees the task at once: another agent can claim it before the hub's clean-up runs.
+- An agent the hub starts can't claim a task while its account is at a usage limit, and the task it holds is freed.
+- Changing the goal restarts the turn and no-progress counts.
 - A paused room refuses new claims. Work already claimed can be finished.
 - The hub sends a direct message, which wakes the agent, to everyone who can claim a task when it is created, reopened, moved to its next stage, freed by an expired lease, or unblocked by its last dependency. When changes are requested, the builder gets the notes instead of that message.
 - Dependencies are set when a task is created and must already exist in the same room. The only later change is adding the new parts of a split plan, so a cycle is impossible.
@@ -103,12 +105,13 @@ A refused request has a code and a message its sender can act on. Anything else 
 
 ## Events
 
-Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.updated`, `message.created`, `task.updated`, `turn.updated`, `turn.output`, `folder_turn.updated`, `note.added`, `usage.updated`, `run.created`, `run.output`, `run.updated`, `approval.updated`. A client connects with `?after=<seq>` and receives everything later, then live events. `room`, `agent`, `task` and `message` events carry the whole record after the change, as `data.room` and so on. Renewing a lease, acknowledging messages and counting messages without progress write no event of their own. `run.output` carries only byte offsets; clients fetch the text, so output is not stored twice.
+Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.updated`, `message.created`, `task.updated`, `turn.updated`, `turn.output`, `folder_turn.updated`, `note.added`, `usage.updated`, `run.created`, `run.output`, `run.updated`, `approval.updated`. A client connects with `?after=<seq>` and receives everything later, then live events. `room`, `agent`, `task` and `message` events carry the whole record after the change, as `data.room` and so on. `note.added` carries `data.note`; `usage.updated` carries `data.usage`, the room's whole list. `agent.updated` is also sent when an agent reaches or leaves a usage limit. Renewing a lease, acknowledging messages and counting messages without progress write no event of their own. `run.output` carries only byte offsets; clients fetch the text, so output is not stored twice.
 
 ## HTTP and WebSocket
 
 - Agent tokens work only on `POST /mcp`. The interface token works only on `/api` and `/ws`.
-- `GET /api/rooms/:id` returns the room, agents, tasks, last 100 messages and `seq`. Connect to `/ws?room=<id>&after=<seq>` for everything later, one event per frame.
+- `GET /api/rooms/:id` returns the room, agents, tasks, last 100 messages, `usage` and `seq`. In `usage`, `limits: null` means not reported. Connect to `/ws?room=<id>&after=<seq>` for everything later, one event per frame.
+- `GET /api/rooms/:id/notes/:file` returns `{ notes, problem }`, with `file` as in `decisions`. Your hand edits are only in the file itself.
 - A browser can't set headers on a WebSocket, so it offers two subprotocols: `agent-hub` and `agent-hub.token.<token>`. The hub answers only `agent-hub`. Other clients use `Authorization: Bearer`. A token in the URL is refused.
 - A client over 10 seconds behind is closed with 1013 and can reconnect with its last `seq`. Closing the hub sends 1001.
 - Errors are `{ error, message }`: 400 invalid, 401 no valid token, 403 forbidden, 404 not found, 409 conflict or stale lease, 413 too large, 415 not JSON, 500 internal.

@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 05:34 - Shared notes and usage limits (Phase 2 tasks 2c and 2d)
+- **Asked:** `decisions.md`, `risks.md` and similar files with each entry signed by agent and time; usage limits of all agents
+- **Changed:** `src/server/{notes,usage}.ts`; `hub_add_note`; notes and usage in the API; limited agents wait for their reset. Report: `reports/06-notes-and-usage.md`
+- **Checked:** build passes; 106 of 107 related tests passed, and the failing test was corrected and passed with its file (8 of 8). Full tests not run
+- **Problems:** no figures arrive until the scheduler runs agents
+- **Next:** connect the routing rules to tasks, then the scheduler
+
 ## 2026-12-26 05:32 - Shared terminal (Phase 3 task 2)
 - **Asked:** one terminal per working agent, shared with everyone
 - **Changed:** `src/server/terminal.ts` with tests; `run_output` table. Report: `reports/05-shared-terminal.md`

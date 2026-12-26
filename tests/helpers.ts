@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
@@ -8,8 +8,10 @@ import { openDb, type Db } from '../src/server/db.ts';
 import { createEvents } from '../src/server/events.ts';
 import { buildServer, reservePort, startServer } from '../src/server/http.ts';
 import { createMessages } from '../src/server/messages.ts';
+import { createNotes } from '../src/server/notes.ts';
 import { createRooms, type Ctx } from '../src/server/rooms.ts';
 import { createTasks } from '../src/server/tasks.ts';
+import { createUsage } from '../src/server/usage.ts';
 import { HubError, type HubErrorCode, type Role } from '../src/shared/types.ts';
 
 /** Vitest runs these cleanups last-first, so databases close before their folder is deleted. */
@@ -17,6 +19,13 @@ export function tempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'agent-hub-test-'));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
+}
+
+/** An empty project folder, where the hub can put its notes. */
+export function tempProject(dir = tempDir()): string {
+  const project = join(dir, 'shop');
+  mkdirSync(project, { recursive: true });
+  return project;
 }
 
 export function tempDb(dir = tempDir()): Db {
@@ -69,7 +78,7 @@ export async function testServer() {
   onTestFinished(() => app.close());
 
   const rooms = createRooms(ctx);
-  const room = rooms.create({ name: 'Shop', projectPath: 'C:\\shop', goal: 'Add a cart' }).id;
+  const room = rooms.create({ name: 'Shop', projectPath: tempProject(dir), goal: 'Add a cart' }).id;
   const addAgent = (name: string, roles: Role[], roomId = room) => {
     const agent = rooms.addAgent({ roomId, name, platform: 'fake', roles, mode: 'joined' });
     return { id: agent.id, token: auth.issueAgent(agent.id) };
@@ -81,5 +90,8 @@ export async function testServer() {
     const response = await fetch(url + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: response.status, body: (await response.json()) as any };
   }
-  return { ctx, auth, app, url, api, rooms, messages: createMessages(ctx), tasks: createTasks(ctx), room, addAgent };
+  return {
+    ctx, auth, app, url, api, rooms, messages: createMessages(ctx), tasks: createTasks(ctx), notes: createNotes(ctx),
+    usage: createUsage(ctx), room, addAgent,
+  };
 }

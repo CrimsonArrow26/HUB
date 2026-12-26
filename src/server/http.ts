@@ -3,12 +3,14 @@ import { isAbsolute } from 'node:path';
 import websocket from '@fastify/websocket';
 import fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { agentModes, HubError, roles, type HubErrorCode, type Message } from '../shared/types.ts';
+import { agentModes, HubError, noteFiles, roles, type HubErrorCode, type Message } from '../shared/types.ts';
 import type { Auth, Identity } from './auth.ts';
 import { createMcp, parseInput, recipientId } from './mcp.ts';
 import { createMessages } from './messages.ts';
+import { createNotes } from './notes.ts';
 import { createRooms, type Ctx } from './rooms.ts';
 import { createTasks } from './tasks.ts';
+import { createUsage } from './usage.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -48,6 +50,7 @@ const newMessage = z.strictObject({ to: z.string(), text: z.string(), taskId: z.
 const newTask = z.strictObject({ title: z.string(), detail: z.string(), dependsOn: z.array(z.string()).optional() });
 const newGoal = z.strictObject({ goal: z.string() });
 const pause = z.strictObject({ reason: z.string().max(1000).default('Paused by you') });
+const noteFile = z.enum(noteFiles);
 const wsQuery = z.object({
   room: z.string(),
   after: z.string().regex(/^\d{1,15}$/, 'Give the number of the last event you received.').default('0').transform(Number),
@@ -61,6 +64,8 @@ export function buildServer(ctx: Ctx & { auth: Auth }): FastifyInstance {
   const rooms = createRooms(ctx);
   const messages = createMessages(ctx);
   const tasks = createTasks(ctx);
+  const notes = createNotes(ctx);
+  const usage = createUsage(ctx);
   const closing = new AbortController();
   const mcp = createMcp(ctx, closing.signal);
   const selectRecent = db.sql.prepare(`
@@ -154,9 +159,15 @@ export function buildServer(ctx: Ctx & { auth: Auth }): FastifyInstance {
       agents: rooms.agents(id),
       tasks: tasks.list(id),
       messages: selectRecent.all(id).reverse() as Message[],
+      usage: usage.list(id),
       /** Connect to /ws with this as `after` to hear everything that follows. */
       seq: Number(selectLastSeq.get(id)?.seq),
     }));
+    app.get<{ Params: { id: string; file: string } }>('/api/rooms/:id/notes/:file', ({ params }) => {
+      const file = parseInput(noteFile, params.file);
+      /** `problem` says why the file is missing the latest notes. */
+      return { notes: notes.list(params.id, file), problem: notes.problem(params.id, file) };
+    });
     app.post<WithId>('/api/rooms/:id/agents', ({ params, body }, reply) => {
       const input = parseInput(newAgent, body);
       const added = db.tx(() => {

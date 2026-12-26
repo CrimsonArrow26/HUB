@@ -5,9 +5,11 @@ import { loadConfig, type Config } from './config.ts';
 import { openDb } from './db.ts';
 import { createEvents } from './events.ts';
 import { buildServer, reservePort, startServer } from './http.ts';
+import { createNotes } from './notes.ts';
 import { createTasks } from './tasks.ts';
+import { createUsage } from './usage.ts';
 
-const EXPIRE_EVERY_MS = 30_000;
+const CLEAN_UP_EVERY_MS = 30_000;
 
 export type Hub = {
   url: string;
@@ -27,14 +29,24 @@ export async function startHub({ port, dataDir }: Config): Promise<Hub> {
       const ctx = { db, events: createEvents(db, now), now, newId: randomUUID, auth: createAuth(db, dataDir) };
       const app = buildServer(ctx);
       const tasks = createTasks(ctx);
+      const notes = createNotes(ctx);
+      const usage = createUsage(ctx);
+      const attempt = (what: string, run: () => void) => {
+        try {
+          run();
+        } catch (error) {
+          console.error(`${what} failed:`, error);
+        }
+      };
+      const writeNotes = () => attempt('Writing shared notes', notes.writePending);
+      // Before any agent connects: finishes notes that a crash interrupted.
+      writeNotes();
       const url = await startServer(app, reserved);
       const timer = setInterval(() => {
-        try {
-          tasks.expire();
-        } catch (error) {
-          console.error('Freeing expired tasks failed:', error);
-        }
-      }, EXPIRE_EVERY_MS);
+        attempt('Freeing expired tasks', tasks.expire);
+        attempt('Forgetting old usage figures', usage.expire);
+        writeNotes();
+      }, CLEAN_UP_EVERY_MS);
       return {
         url,
         async close() {

@@ -1,3 +1,5 @@
+import { readFileSync, rmSync } from 'node:fs';
+import * as path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -88,7 +90,7 @@ test('tools are described to any client', async () => {
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name)).toEqual([
     'hub_get_room', 'hub_send_message', 'hub_check_inbox', 'hub_create_task', 'hub_claim_task', 'hub_submit_plan',
-    'hub_submit_work', 'hub_finish_check', 'hub_return_to_planner', 'hub_block_task',
+    'hub_submit_work', 'hub_finish_check', 'hub_return_to_planner', 'hub_block_task', 'hub_add_note',
   ]);
   for (const { name, description, inputSchema } of tools) {
     expect(description, name).toMatch(/[Rr]eturns|Shows/);
@@ -129,6 +131,62 @@ test('get_room tells an agent who it is and what to do next', async () => {
   rooms.setPaused(room, null);
   expect((await look(bo)).next).toEqual([expect.stringMatching(/End your turn/)]);
   expect(JSON.stringify([held, paused])).not.toMatch(new RegExp(`${pat.id}|${bo.id}`));
+});
+
+test('agents add shared notes at the same time, signed by the hub', async () => {
+  const { join, addTask, rooms, room, notes } = await setup();
+  const taskId = addTask('Cart');
+  const { projectPath } = rooms.get(room);
+  const agents = await Promise.all(Array.from({ length: 10 }, (_, n) => join(`agent-${n}`, ['builder', 'tester'])));
+  const added = await Promise.all(
+    agents.map(({ call }, n) => call('hub_add_note', { file: 'risks', title: `Risk ${n}`, text: '## Not a heading', taskId, by: 'user', name: 'bo' })),
+  );
+  const saved = readFileSync(path.join(projectPath, '.hub', 'risks.md'), 'utf8');
+  added.forEach(({ data }, n) => {
+    expect(data).toEqual({ entry: expect.stringMatching(/^## \d{4}-\d\d-\d\d \d\d:\d\d - /) });
+    expect(data.entry).toContain(` - agent-${n} (builder, tester)\n**Risk ${n}** - task ${taskId}\n\n\\## Not a heading\n`);
+    expect(saved).toContain(data.entry);
+  });
+  expect(notes.list(room, 'risks')).toHaveLength(10);
+
+  const { call } = agents[0]!;
+  for (const file of ['plan', 'progress', '../decisions', 'decisions.md']) {
+    expect((await call('hub_add_note', { file, title: 'T', text: 'x' })).text, file).toMatch(/^invalid: /);
+  }
+  expect(notes.list(room, 'plan')).toEqual([]);
+
+  // A note that can't reach its file is kept, and the agent is told not to repeat it.
+  rmSync(projectPath, { recursive: true });
+  const { data } = await call('hub_add_note', { file: 'findings', title: 'Login', text: 'In auth.ts' });
+  expect(data).toMatchObject({ entry: expect.stringContaining('In auth.ts'), warning: expect.stringMatching(/don't add it again.*is missing/) });
+  expect(notes.list(room, 'findings')).toHaveLength(1);
+});
+
+test('get_room shows an agent only its own usage limits', async () => {
+  const { join, usage, ctx, rooms, room, addTask } = await setup();
+  const bo = await join('bo', ['planner']);
+  rooms.addAgent({ roomId: room, name: 'cy', platform: 'other', roles: ['builder'], mode: 'joined' });
+  usage.record('other', { limits: [{ label: 'Other limit', usedPercent: 95, resetsAt: ctx.clock.now + 1000 }] });
+  const look = async () => (await bo.call('hub_get_room')).data;
+  const first = await look();
+  expect(first.you).toEqual({ name: 'bo', roles: ['planner'], usageLimits: 'not reported' });
+  expect(JSON.stringify(first)).not.toContain('Other limit');
+
+  const resetsAt = ctx.clock.now + 5000;
+  usage.record('fake', { limits: [{ label: '5 hours', usedPercent: 100, resetsAt }, { label: 'Week', usedPercent: 3, resetsAt: null }] });
+  expect((await look()).you.usageLimits).toEqual([
+    { label: '5 hours', usedPercent: 100, resetsAt: new Date(resetsAt).toISOString() },
+    { label: 'Week', usedPercent: 3, resetsAt: 'not reported' },
+  ]);
+
+  // Only agents the hub starts are held back.
+  const taskId = addTask('Cart');
+  expect((await look()).next.at(-1)).toContain(taskId);
+  ctx.db.sql.prepare("UPDATE agents SET mode = 'hub' WHERE id = ?").run(bo.id);
+  expect((await look()).next.at(-1)).toMatch(/usage limit/);
+  expect((await bo.call('hub_claim_task', { taskId })).text).toMatch(/^conflict: Your account has reached its usage limit until /);
+  ctx.clock.now = resetsAt;
+  expect((await bo.call('hub_claim_task', { taskId })).data).toMatchObject({ lease: 1 });
 });
 
 test('sender comes from the token, and messages use names', async () => {

@@ -16,6 +16,7 @@ export type Rooms = {
   get(roomId: string): Room;
   /** Oldest first. */
   list(): Room[];
+  /** Restarts the turn and no-progress counts, because the limits are per goal. */
   setGoal(roomId: string, goal: string): Room;
   /** A reason pauses the room; null resumes it and restarts the turn and no-progress counts. */
   setPaused(roomId: string, reason: string | null): Room;
@@ -39,6 +40,7 @@ const ROOM_COLUMNS = `id, name, project_path AS projectPath, goal, paused_reason
   message_limit AS messageLimit, turn_timeout_ms AS turnTimeoutMs, turns_used AS turnsUsed,
   messages_without_progress AS messagesWithoutProgress, created_at AS createdAt`;
 const AGENT_COLUMNS = `id, room_id AS roomId, name, platform, roles, mode, status, status_reason AS statusReason,
+  (SELECT max(limited_until) FROM usage WHERE usage.platform = agents.platform) AS limitedUntil,
   last_seen_at AS lastSeenAt, created_at AS createdAt`;
 
 export function createRooms({ db, events, now, newId }: Ctx): Rooms {
@@ -75,6 +77,11 @@ export function createRooms({ db, events, now, newId }: Ctx): Rooms {
     return selectAgents.all(roomId).map(toAgent);
   }
 
+  function toAgent(row: Record<string, unknown>): Agent {
+    const limitedUntil = row.limitedUntil !== null && Number(row.limitedUntil) > now() ? Number(row.limitedUntil) : null;
+    return { ...row, limitedUntil, roles: JSON.parse(String(row.roles)) } as Agent;
+  }
+
   return {
     get,
     agent,
@@ -98,6 +105,7 @@ export function createRooms({ db, events, now, newId }: Ctx): Rooms {
         const before = get(roomId);
         if (before.goal === goal) return before;
         updateGoal.run(goal, roomId);
+        resetCounts.run(roomId);
         const room = get(roomId);
         events.append(roomId, 'room.updated', { room });
         return room;
@@ -151,10 +159,6 @@ export function createRooms({ db, events, now, newId }: Ctx): Rooms {
       updateSeen.run(now(), agentId);
     },
   };
-}
-
-function toAgent(row: Record<string, unknown>): Agent {
-  return { ...row, roles: JSON.parse(String(row.roles)) } as Agent;
 }
 
 /** Refuses blank text, and text over `maxKb` measured in UTF-8. */

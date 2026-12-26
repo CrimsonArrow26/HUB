@@ -137,6 +137,16 @@ test('owner changes the goal', () => {
   expect(rooms.get(room.id)).toEqual(changed);
 });
 
+test('new goal restarts the turn and no-progress counts', () => {
+  const { ctx, rooms, room } = setup();
+  ctx.db.sql.exec('UPDATE rooms SET turns_used = 40, messages_without_progress = 6');
+  expect(rooms.setGoal(room.id, room.goal)).toMatchObject({ turnsUsed: 40, messagesWithoutProgress: 6 });
+  const changed = rooms.setGoal(room.id, 'Add a wish list');
+  expect(changed).toMatchObject({ goal: 'Add a wish list', turnsUsed: 0, messagesWithoutProgress: 0 });
+  expect(rooms.get(room.id)).toEqual(changed);
+  expect(ctx.events.after(room.id, 0, 10).at(-1)?.data.room).toEqual(changed);
+});
+
 test('list returns every room, oldest first', () => {
   const { rooms, room } = setup();
   const other = rooms.create({ name: 'Other', projectPath: 'C:\\other', goal: '' });

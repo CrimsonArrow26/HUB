@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { request, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { openDb } from '../src/server/db.ts';
 import { startHub } from '../src/server/main.ts';
 import type { HubEvent } from '../src/shared/types.ts';
-import { tempDir, testServer } from './helpers.ts';
+import { tempDir, tempProject, testServer } from './helpers.ts';
 
 type Reply = { status: number; headers: IncomingHttpHeaders; text: string };
 
@@ -203,6 +203,26 @@ test('owner runs a room over HTTP', async () => {
   expect((await api('GET', '/api/rooms')).body.rooms.map((room: { name: string }) => room.name)).toEqual(['Shop', 'Blog']);
 });
 
+test('owner reads the shared notes and usage limits', async () => {
+  const { api, room, addAgent, notes, usage, rooms, ctx } = await testServer();
+  const { id: by, token } = addAgent('bo', ['builder']);
+  const note = notes.add({ roomId: room, by, file: 'risks', title: 'Totals', text: '## As written' });
+  const path = `/api/rooms/${room}`;
+  expect(await api('GET', `${path}/notes/risks`)).toEqual({ status: 200, body: { notes: [note], problem: null } });
+  expect(await api('GET', `${path}/notes/other`)).toMatchObject({ status: 400, body: { error: 'invalid' } });
+  expect((await api('GET', '/api/rooms/missing/notes/risks')).status).toBe(404);
+  expect((await api('GET', `${path}/notes/risks`, undefined, token)).status).toBe(403);
+  rmSync(rooms.get(room).projectPath, { recursive: true });
+  notes.add({ roomId: room, by, file: 'risks', title: 'More', text: 'x' });
+  expect((await api('GET', `${path}/notes/risks`)).body).toMatchObject({ notes: [{}, { title: 'More' }], problem: expect.stringContaining('is missing') });
+
+  const nothing = { agentId: by, platform: 'fake', limits: null, contextUsed: null, contextSize: null, cost: null };
+  expect((await api('GET', path)).body.usage).toEqual([nothing]);
+  const limit = { label: '5 hours', usedPercent: 40, resetsAt: ctx.clock.now + 1 };
+  usage.record('fake', { limits: [limit] });
+  expect((await api('GET', path)).body.usage).toEqual([{ ...nothing, limits: [{ ...limit, reportedAt: ctx.clock.now }] }]);
+});
+
 test('websocket takes the token as a subprotocol and never sends it back', async () => {
   const { url, auth, room, ctx } = await testServer();
   const { socket, count } = listen(url, auth.uiToken(), room);
@@ -366,7 +386,7 @@ test('second hub exits naming the port and leaves the first running', async () =
   expect((await send(`${hub.url}/api/rooms`)).status).toBe(401);
 });
 
-test('hub frees expired tasks on a timer, and closes for a restart', async () => {
+test('hub frees expired tasks and finishes notes on a timer, and closes for a restart', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   onTestFinished(() => void vi.useRealTimers());
   const dataDir = tempDir();
@@ -385,9 +405,25 @@ test('hub frees expired tasks on a timer, and closes for a restart', async () =>
   vi.advanceTimersByTime(1000);
   expect(status()).toBe('open');
 
+  // The same timer finishes notes and forgets old figures.
+  db.sql.exec(`
+    INSERT INTO usage (platform, label, used_percent, resets_at, reported_at) VALUES ('fake', 'Week', 50, 1, 1);
+    INSERT INTO notes (id, room_id, project_path, file, agent_id, agent_name, agent_roles, title, text, created_at)
+      VALUES ('n1', 'r', 'key', 'risks', 'a', 'a', '["planner"]', 'Late', 'x', 0);
+  `);
+  const project = tempProject();
+  db.sql.prepare('UPDATE rooms SET project_path = ?').run(project);
+  const saved = () => readFileSync(join(project, '.hub', 'risks.md'), 'utf8');
+  vi.advanceTimersByTime(30_000);
+  expect(saved()).toContain('**Late**');
+  expect(db.sql.prepare('SELECT count(*) AS n FROM usage').get()?.n).toBe(0);
+
   await hub.close();
+  // As if the hub had died before writing this one.
+  db.sql.exec("UPDATE notes SET id = 'n2', title = 'Later', in_file = 0");
   const port = Number(new URL(hub.url).port);
   const again = await startHub({ port, dataDir });
   expect(again.url).toBe(hub.url);
+  expect(saved()).toContain('**Later**');
   await again.close();
 });

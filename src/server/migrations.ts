@@ -140,6 +140,86 @@ export const migrations: readonly string[] = [
   ) STRICT;
   CREATE INDEX turns_by_agent ON turns (agent_id, started_at);
 
+  CREATE TABLE notes (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    room_id TEXT NOT NULL REFERENCES rooms (id),
+    project_path TEXT NOT NULL, -- the key of note_files
+    file TEXT NOT NULL CHECK (file IN ('plan', 'decisions', 'risks', 'questions', 'findings', 'progress')),
+    agent_id TEXT NOT NULL REFERENCES agents (id),
+    agent_name TEXT NOT NULL,
+    agent_roles TEXT NOT NULL, -- JSON array, as they were then
+    title TEXT NOT NULL,
+    text TEXT NOT NULL,
+    task_id TEXT REFERENCES tasks (id),
+    created_at INTEGER NOT NULL,
+    in_file INTEGER NOT NULL DEFAULT 0 CHECK (in_file IN (0, 1))
+  ) STRICT;
+  CREATE INDEX notes_by_room ON notes (room_id, file, seq);
+  CREATE INDEX notes_waiting ON notes (project_path, file, seq) WHERE in_file = 0;
+
+  CREATE TABLE note_files (
+    project_path TEXT NOT NULL,
+    file TEXT NOT NULL,
+    digest TEXT, -- the contents after the hub's last entry; anything else means an outside change
+    problem TEXT, -- why entries can't be written; the owner has been told
+    PRIMARY KEY (project_path, file)
+  ) STRICT, WITHOUT ROWID;
+
+  CREATE TABLE usage ( -- one row per limit of an account
+    platform TEXT NOT NULL,
+    label TEXT NOT NULL,
+    used_percent REAL NOT NULL,
+    resets_at INTEGER,
+    reported_at INTEGER NOT NULL,
+    limited_until INTEGER, -- set while the limit stops every agent of the platform
+    warned INTEGER NOT NULL DEFAULT 0 CHECK (warned IN (0, 1)),
+    PRIMARY KEY (platform, label)
+  ) STRICT;
+
+  CREATE TABLE agent_usage ( -- an agent's own session
+    agent_id TEXT PRIMARY KEY REFERENCES agents (id),
+    context_used INTEGER,
+    context_size INTEGER,
+    cost TEXT
+  ) STRICT;
+
+  CREATE TABLE folders ( -- a room's checkout; the row stays when the room is closed
+    room_id TEXT PRIMARY KEY REFERENCES rooms (id),
+    status TEXT NOT NULL CHECK (status IN ('opening', 'open', 'closed')),
+    root TEXT NOT NULL, -- the checkout's top folder
+    root_key TEXT NOT NULL, -- the same in lower case, however the owner wrote the path
+    prefix TEXT NOT NULL, -- the project folder inside root, such as 'apps/shop/', or ''
+    git_dir TEXT NOT NULL,
+    common_dir TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    start_branch TEXT NOT NULL,
+    last_commit TEXT NOT NULL, -- where the last turn left the branch
+    pending TEXT, -- JSON: commits made but perhaps not on their branch yet
+    index_stale INTEGER NOT NULL DEFAULT 0 CHECK (index_stale IN (0, 1)),
+    paused_for TEXT -- the reason, if the room was paused because of the folder
+  ) STRICT;
+  CREATE UNIQUE INDEX folders_active ON folders (root_key) WHERE status <> 'closed';
+
+  CREATE TABLE folder_turns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, -- the order of asking
+    room_id TEXT NOT NULL REFERENCES rooms (id),
+    agent_id TEXT NOT NULL REFERENCES agents (id),
+    task_id TEXT NOT NULL REFERENCES tasks (id),
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'left', 'active', 'closing', 'ended')),
+    turn INTEGER UNIQUE, -- null until it starts, then higher than every turn before it
+    passed_over INTEGER NOT NULL DEFAULT 0,
+    base_commit TEXT,
+    commit_sha TEXT, -- null if nothing changed
+    summary TEXT,
+    asked_at INTEGER NOT NULL,
+    started_at INTEGER,
+    ended_at INTEGER
+  ) STRICT;
+  CREATE UNIQUE INDEX folder_turns_holder ON folder_turns (room_id) WHERE status IN ('active', 'closing');
+  CREATE UNIQUE INDEX folder_turns_waiting ON folder_turns (room_id, agent_id) WHERE status = 'waiting';
+  CREATE INDEX folder_turns_by_task ON folder_turns (task_id, turn);
+
   CREATE TABLE events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     room_id TEXT NOT NULL REFERENCES rooms (id),
