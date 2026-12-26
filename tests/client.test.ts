@@ -1,7 +1,8 @@
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { complete, InputError, runInput } from '../src/cli/commands.ts';
+import { commandList, InputError, runInput } from '../src/cli/commands.ts';
+import { suggest } from '../src/cli/suggest.ts';
 import { createFeed } from '../src/cli/ui/feed.ts';
-import { createApi, type TurnOutput } from '../src/client/api.ts';
+import { createApi, type Product, type TurnOutput } from '../src/client/api.ts';
 import { duration, usageLines } from '../src/client/describe.ts';
 import { connectRoom } from '../src/client/store.ts';
 import { turnLines } from '../src/client/turns.ts';
@@ -79,12 +80,30 @@ test('what cannot be done says why and changes nothing', async () => {
   expect(tasks.list(room)).toEqual([]);
 });
 
-test('Tab completes only what is certain', async () => {
-  const { client, addAgent, settle } = await setup();
+test('the list narrows with each letter, then offers what the command needs', async () => {
+  const { client, addAgent, settle, tasks, room } = await setup();
   addAgent('bo', ['builder']);
+  const { id } = tasks.create({ roomId: room, title: 'Add a cart', detail: 'x', createdBy: 'user' });
   await settle();
-  const cases = { '/go': '/goal ', '/re': '/re', '@b': '@bo ', '@B': '@bo ', '@x': '@x', 'hello': 'hello' };
-  for (const [typed, completed] of Object.entries(cases)) expect(complete(typed, client.state()!), typed).toBe(completed);
+  const products = [
+    { id: 'codex', name: 'Codex', isStarted: true, isInstalled: false }, { id: 'claude', name: 'Claude', isStarted: true, isInstalled: true, control: { labelText: 'Hub-controlled' } },
+  ] as Product[];
+  const of = (typed: string) => suggest(typed, client.state()!, products);
+  const texts = (typed: string) => of(typed).options.map(({ text }) => text);
+  expect(texts('/')).toHaveLength(commandList().length);
+  const cases: Record<string, string[]> = {
+    '/go': ['/goal '], '/RE': ['/resume ', '/reopen '], '/task': ['/task ', '/tasks'], '/limits': ['/usage'], '/zzz': [],
+    '@': ['@bo ', '@all '], '@B': ['@bo '], '@x': [], 'hello': [], '@bo hi': [], '/goal add': [], '/goal a\n/b': [], '/zzz ': [],
+    '/stop ': ['/stop bo '], '/level bo s': ['/level bo standard ', '/level bo strong '], '/level bo strong ': [], '/model bo ': ['/model bo default '],
+    '/notes l': ['/notes local '], '/assign ': [`/assign ${id.slice(0, 6)} `], '/reopen ': [], '/add ': ['/add claude ', '/add codex '], '/add claude ': [],
+  };
+  for (const [typed, expected] of Object.entries(cases)) expect(texts(typed), typed).toEqual(expected);
+  // Enter runs what was named and is complete. Something found by its description is only filled in.
+  expect(of('/ta').options.map(({ runs }) => runs)).toEqual([false, true]);
+  expect(of('/limits').options[0]!.runs).toBe(false);
+  // An agent is optional here, so Enter pauses the room unless one is chosen.
+  expect([of('/pause ').first, of('/pause b').first, of('/stop ').first]).toEqual([-1, 0, 0]);
+  expect(of('/goal ').usage).toContain('/goal <text>');
 });
 
 test('a client that lost the connection goes on without missing or repeating anything', async () => {

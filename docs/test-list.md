@@ -8,6 +8,8 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 
 ## Next run: after the next major change
 
+Run on 2026-12-26, after the command list: full `npm test` (797 of 797), and the real `hub` program in a terminal of 100 by 30.
+
 Run on 2026-12-26, after the notes setting: full `npm test` (795 of 795), and the Settings page in Edge at 1280 and 375 pixels.
 
 Run on 2026-12-26, after passing programs on: full `npm test` (793 of 793).

@@ -348,13 +348,8 @@ export async function runInput(typed: string, context: Context): Promise<Result>
   return to?.status === 'away' ? { lines: [`${to.name} is away. It reads this when you prompt it.`] } : {};
 }
 
-/** For completing with Tab. */
-export function complete(typed: string, state: RoomState): string {
-  const options = typed.startsWith('/') ? Object.keys(commands).map((name) => `/${name} `)
-    : typed.startsWith('@') ? state.agents.map(({ name }) => `@${name} `) : [];
-  const matches = options.filter((option) => option.toLowerCase().startsWith(typed.toLowerCase()));
-  return matches.length === 1 ? matches[0]! : typed;
-}
+/** In the order /help shows them. */
+export const commandList = () => Object.entries(commands).map(([name, { usage, about }]) => ({ name, usage, about }));
 
 export function joinLines(name: string, steps: JoinSteps): string[] {
   return [

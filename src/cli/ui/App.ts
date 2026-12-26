@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box, Static, Text, useApp, useInput, useStdout, useWindowSize } from 'ink';
-import type { Api } from '../../client/api.ts';
+import type { Api, Product } from '../../client/api.ts';
 import { nameOf, undecided, waitingCount } from '../../client/describe.ts';
 import type { RoomClient, RoomState } from '../../client/store.ts';
-import { complete, InputError, runInput, type Result, type View } from '../commands.ts';
+import { InputError, runInput, type Result, type View } from '../commands.ts';
+import { suggest } from '../suggest.ts';
 import { Approval, approvalParts, Question, type Answer } from './Approval.ts';
 import { createFeed, localItem, timeOf, type FeedItem } from './feed.ts';
 import { turnLines } from '../../client/turns.ts';
@@ -27,6 +28,8 @@ export function App({ api, client, welcome, openLink }: Props) {
   const [ask, setAsk] = useState<Result['ask'] | null>(null);
   /** Approvals answered here, hidden until the hub confirms. */
   const [answered, setAnswered] = useState<string[]>([]);
+  const [closedFor, setClosedFor] = useState<string | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
   const feed = useRef<ReturnType<typeof createFeed> | null>(null);
   const isBusy = useRef(false);
 
@@ -54,6 +57,14 @@ export function App({ api, client, welcome, openLink }: Props) {
       stopEvents();
     };
   }, [client]);
+
+  const needsProducts = /^\/(add|check)\s/i.test(value);
+  useEffect(() => {
+    // Without them the list stays empty, and sending the command says what is wrong.
+    if (needsProducts) api.products().then(({ products: found }) => setProducts(found), () => {});
+  }, [api, needsProducts]);
+  const optionsFor = (text: string) => (state ? suggest(text, state, products) : { options: [], first: -1, usage: null });
+  const listed = closedFor === value ? 0 : optionsFor(value).options.length;
 
   function show({ lines, copy, view: next, quit, ask: question }: Result): void {
     if (lines?.length) print(localItem(lines.join('\n')));
@@ -96,19 +107,21 @@ export function App({ api, client, welcome, openLink }: Props) {
 
   useInput((_typed, key) => {
     if (key.escape && view.kind === 'panes') setView({ kind: 'feed' });
-  }, { isActive: view.kind === 'panes' && !ask });
+  }, { isActive: view.kind === 'panes' && !ask && listed === 0 });
 
   const width = Math.max(20, columns);
   const working = state?.agents.filter(({ status }) => status === 'working') ?? [];
   const run = view.kind === 'run' ? state?.runs.find(({ id }) => id === view.runId) : undefined;
   // Drawing the whole window would make the terminal clear its history.
-  const bigRows = Math.max(6, rows - (approval ? 18 : 9));
-  const paneRows = view.kind === 'panes' ? bigRows : Math.max(5, Math.min(10, Math.floor(rows / 3)));
+  const listRows = Math.min(8, Math.max(3, rows - (approval ? 24 : 14)));
+  const taken = listed > 0 ? Math.min(listRows, listed) + 2 : 0;
+  const bigRows = Math.max(6, rows - (approval ? 18 : 9) - taken);
+  const paneRows = view.kind === 'panes' ? bigRows : Math.max(5, Math.min(10, Math.floor((rows - taken) / 3)));
   const alone = working.length === 1 && state ? turnLines(state.output, working[0]!.id).slice(-3) : [];
 
   return h(Box, { flexDirection: 'column', width },
     h(Static as typeof Static<FeedItem>, { items, children: (item: FeedItem) => h(FeedLine, { key: item.key, item, columns: width }) }),
-    state && run ? h(RunView, { key: run.id, api, run, name: nameOf(state, run.agentId), columns: width, rows: bigRows, isActive: !ask, onBack: () => setView({ kind: 'feed' }) }) : null,
+    state && run ? h(RunView, { key: run.id, api, run, name: nameOf(state, run.agentId), columns: width, rows: bigRows, isActive: !ask && listed === 0, onBack: () => setView({ kind: 'feed' }) }) : null,
     state && !run && (working.length >= 2 || (view.kind === 'panes' && working.length === 1))
       ? h(Panes, { state, agents: working, columns: width, rows: paneRows, canSwitch: value === '' }) : null,
     view.kind === 'panes' && working.length === 0 ? h(Text, { dimColor: true }, 'No agent is working. Esc Back') : null,
@@ -124,13 +137,14 @@ export function App({ api, client, welcome, openLink }: Props) {
       },
     }) : null,
     h(Input, {
-      value, problem, columns: width, onSubmit: (text) => void submit(text), onTab: (text) => (state ? complete(text, state) : text),
+      value, problem, columns: width, onSubmit: (text) => void submit(text), suggest: optionsFor, closedFor, onClose: setClosedFor, listRows,
       isActive: true,
       onChange(next) {
         // With an empty box, these keys answer the question above it.
         if (value === '' && (approval || ask) && /^[yna]$/i.test(next)) return;
         if (value === '' && approval && !ask && /^m$/i.test(next) && approvalParts(approval, width, rows).length > 1) return;
         setValue(next);
+        if (next !== value) setClosedFor(null);
         setProblem(null);
       },
     }),

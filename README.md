@@ -57,7 +57,7 @@ This starts the hub if needed and opens the room for that folder.
 
 **3. Add agents and set a goal**
 
-Type these in the room:
+Type these in the room. Typing `/` lists all commands, and the list narrows as you type:
 
 ```
 /add claude
@@ -97,7 +97,7 @@ Approve or deny commands as they come up, in the terminal or in the browser with
 | `/notes local` | Keep the shared notes out of Git |
 | `/web` | Open the same room in the browser |
 | `/merge` | Put the finished work on your branch |
-| `/help` | See everything else |
+| `/` | See every command. Keep typing to narrow the list, choose with Up and Down, then press Enter or Tab |
 
 Closing the window leaves the agents working. `hub status` shows what runs, and `hub stop` stops the hub.
 
@@ -151,7 +151,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 795 of 795 pass |
+| Automated tests, with fake agents | 797 of 797 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

@@ -71,6 +71,8 @@ One Node process. State changes and their event are written in the same transact
 
 **Usage limits** are shown for every agent whose product reports them. The rest say "Not reported".
 
+**Typing commands:** in the terminal interface, `/` lists the commands and `@` the agents. The list narrows with each letter, then offers the agents, tasks or choices the command needs. It comes from the commands' own usage texts (`src/cli/suggest.ts`), so a new command appears by itself.
+
 **Shared terminal**
 - Each command gets its own terminal tab that all agents and you can read, so agents can't type over each other and exit codes are reliable. Trade-off: `cd` and variables don't carry over between commands.
 - Long-running commands such as dev servers continue in the background and can be read or stopped. They pass to the agent that has the folder next, or to another that can work if theirs can't go on, and end when there is none.
