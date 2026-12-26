@@ -12,6 +12,8 @@ Your files, your logins, and your decision about what runs.
 | An agent skips approval with its own shell | Built-in shell removed or sandboxed for hub-run agents, proven per platform |
 | A safe-looking command hides a second one | Deny by default: exact shapes only, and any shell metacharacter needs approval |
 | A read-only git command writes a file or runs a program | Only listed `git diff` and `git log` flags pass; `--output`, `--ext-diff`, `--textconv` need approval |
+| A command contains characters you can't see | Refused. Approved commands run in Windows cmd, an agent's own in its own shell, and the approval says which |
+| Command output gives an agent instructions | Control codes are removed and the output is labelled as output, not instructions |
 | An approved command is swapped before it runs | The approval stores the exact text and folder; that stored text is what runs, once |
 | A web page calls the local hub | Bind to 127.0.0.1, check `Host` and `Origin`, require a token on every request |
 | An agent poses as another or as you | Identity comes from the token, never from input; only the UI token can approve, merge or change limits |

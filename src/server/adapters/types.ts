@@ -35,7 +35,8 @@ export type Usage = {
   cost?: string;
 };
 
-export type PermissionRequest = { title: string; command?: string; paths?: string[] };
+/** `kind` is the agent's own word for it, such as `edit`, `read` or `execute`. */
+export type PermissionRequest = { title: string; kind?: string; command?: string; paths?: string[] };
 
 export type PermissionDecision = 'allow_once' | 'reject';
 

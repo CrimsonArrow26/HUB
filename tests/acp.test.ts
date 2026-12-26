@@ -207,7 +207,7 @@ describe.concurrent('requests from the agent', () => {
     const answers = () => log().filter((entry) => entry.answer).map(({ answer }) => answer);
     expect(answers()).toEqual([selected('allow_once'), selected('reject_once'), selected('reject_once'), cancelled, cancelled, cancelled]);
     expect(seen.slice(0, 2)).toEqual([
-      { title: 'Run tests', command: 'npm run "my test [redacted]"', paths: ['C:\\p\\a.ts'] },
+      { title: 'Run tests', kind: 'execute', command: 'npm run "my test [redacted]"', paths: ['C:\\p\\a.ts'] },
       { title: 'no', command: 'git push' },
     ]);
     expect(seen).toHaveLength(5);

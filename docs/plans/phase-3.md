@@ -26,7 +26,7 @@ Rules are in `docs/coordination.md`.
 
 - [x] `safe list runs now`: each command in the design
 - [x] `needs approval`: `git diff --output=x`, `git log --ext-diff`, `git -c core.pager=x log`, `npm test & del x`, `npm test\nwhoami`, `npm run test:all`, `npm install`, `NPM TEST -- %PATH%`, an empty command
-- [ ] `always-allowed command matches exactly and only in its project`
+- [x] `always-allowed command matches exactly and only in its project`
 - [x] `exit code and output are recorded`
 - [x] `stop ends the whole process tree`
 - [x] `output is capped at 5 MB and the command keeps running`
@@ -36,10 +36,10 @@ Rules are in `docs/coordination.md`.
 **Files:** `src/server/approvals.ts`, additions to `mcp.ts` and `http.ts`, tests
 **Produces:** MCP `hub_run_command`, `hub_read_run`, `hub_stop_run`, and `hub_submit_work` making a commit; `POST /api/approvals/:id`, `POST /api/runs/:id/{input,stop}`, `POST /api/rooms/:id/merge`
 
-- [ ] `approved command runs the exact text shown`
-- [ ] `denied command never starts`
-- [ ] `command that can change files needs the turn; read-only git does not`
-- [ ] `approved command waits until the folder is free`
-- [ ] `approving twice runs once`
-- [ ] `slow approval returns awaiting_approval, then wakes the agent with the result`
+- [x] `approved command runs the exact text shown`
+- [x] `denied command never starts`
+- [x] `command that can change files needs the turn; read-only git does not`
+- [x] `approved command waits until the folder is free`
+- [x] `approving twice runs once`
+- [x] `slow approval returns awaiting_approval, then wakes the agent with the result`
 - [ ] `agent token cannot approve, merge or type into a run`

@@ -200,6 +200,33 @@ export function createFiles(root: (agentId: string) => string, overrides: Partia
   };
 }
 
+/**
+ * Whether an agent may use this file with its own tools: inside the project after following links, and not
+ * protected. For 'edit' it may not exist yet, and the hub's own notes are left out. Never throws.
+ */
+export async function mayUse(root: string, path: string, how: 'read' | 'edit'): Promise<boolean> {
+  try {
+    const project = await realpath(root);
+    // Looks only at the text first, so that a network path is never contacted.
+    const names = namesInside(root, resolve(root, path)) ?? namesInside(project, resolve(project, path));
+    if (!names || nameProblem(names) || isProtected(names)) return false;
+    const isNote = (parts: string[]) => parts[0]?.toLowerCase() === '.hub';
+    for (let count = names.length; count >= 0; count--) {
+      try {
+        const place = await find(project, names.slice(0, count));
+        if (how === 'read') return true;
+        return !isNote(names) && !isNote(place.names) && place.isFolder === count < names.length;
+      } catch (error) {
+        const isMissing = error instanceof HubError && error.code === 'not_found';
+        if (!isMissing || how === 'read') return false;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 const NOTHING_LISTED = 'Nothing to show: this path is empty or ignored by git. hub_read_file can still read a file by its exact path.';
 
 const splitPath = (path: string) => path.split(/[\\/]+/).filter((name) => name !== '' && name !== '.');

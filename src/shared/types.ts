@@ -178,7 +178,31 @@ export type TurnStatus = 'running' | 'ok' | 'failed' | 'interrupted';
 
 export type RunStatus = 'awaiting_approval' | 'denied' | 'running' | 'exited' | 'stopped' | 'interrupted';
 
-export type ApprovalStatus = 'pending' | 'approved' | 'denied';
+export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'cancelled';
+
+export type Approval = {
+  id: string;
+  roomId: string;
+  agentId: string;
+  /** Null if the agent asked to do something with its own tools. */
+  runId: string | null;
+  taskId: string | null;
+  /** The agent's own words. Only set if it didn't say which command it would run; `command` is empty then. */
+  title: string | null;
+  /** The exact text. Show it with every space and line break. */
+  command: string;
+  cwd: string;
+  /** What reads the text: Windows cmd, or the agent's own shell, which the hub doesn't know. */
+  shell: 'cmd' | 'agent';
+  /** Why the hub asks. */
+  reason: string;
+  /** `cancelled` means it ended without a decision. */
+  status: ApprovalStatus;
+  /** The owner's reason for denying, or why an approved command is waiting or didn't run. */
+  note: string | null;
+  createdAt: number;
+  decidedAt: number | null;
+};
 
 export const eventTypes = [
   'room.updated',

@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 05:53 - Command approvals (Phase 3 task 3, first part)
+- **Asked:** safe commands run at once, everything else needs a click
+- **Changed:** `src/server/approvals.ts`, `src/server/files.ts`, `src/server/adapters/{acp,types}.ts`, `src/shared/types.ts`, tests, docs. Report: `reports/12-command-approvals.md`
+- **Checked:** build passes; approval and ACP tests 34 of 34 after fixing 2 that failed; file tests passed. Full tests not run
+- **Problems:** not connected yet
+- **Next:** the scheduler
+
 ## 2026-12-26 05:49 - Agent check and control labels (Phase 4 task 4)
 - **Asked:** the hub should work with any agent; this shows how far each can be controlled
 - **Changed:** `src/server/check.ts`, `src/shared/types.ts`, its test and stand-in agent, docs. Tables were added with the routing commit. Report: `reports/11-agent-check.md`

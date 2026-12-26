@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Agents may edit normal project files with their own tools during their turn
+Asking you for every edit would make agents such as OpenCode unusable, and the main three already work this way. The path must be inside the project after following links, and not protected. Their commands follow the same rules as the hub's own terminal.
+
 ## 2026-12-26 - Unclear check results count as Own permissions
 A missing file alone doesn't prove an agent has no shell, so Hub-controlled needs the command to arrive through the hub. The check always refuses the command and proves a run with a value only a program can work out. Your confirmation covers one agent definition, version and location, not each room, so it isn't asked repeatedly.
 

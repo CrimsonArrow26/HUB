@@ -605,6 +605,7 @@ function merge(earlier: Partial<ToolCallUpdate> | undefined, update: Partial<Too
 
 function describeRequest(call: Partial<ToolCallUpdate>, secrets: string[]): PermissionRequest {
   const request: PermissionRequest = { title: shorten(redact(string(call.title) || 'Use a tool', secrets)) };
+  if (string(call.kind)) request.kind = string(call.kind);
   const command = commandOf(record(call.rawInput));
   if (command) request.command = redact(command, secrets);
   const places = [

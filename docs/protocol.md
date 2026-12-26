@@ -27,7 +27,7 @@ MCP tools. The `hub_` prefix keeps them apart from built-in tools: Codex and Ant
 | `hub_run_command` | `command`, `background?` | `runId`, `status`, `exitCode?`, `output` |
 | `hub_read_run` / `hub_stop_run` | `runId`, `from?` / `runId` | output / status |
 
-If approval takes over 45 seconds, `hub_run_command` returns `awaiting_approval` and the agent can end its turn. The result later wakes it as a message.
+If approval takes over 45 seconds, `hub_run_command` returns `awaiting_approval` and the agent can end its turn. The result later wakes it as a message. An approval is `pending`, `approved`, `denied` or `cancelled`. An agent can have 5 commands waiting and 5 running. If the hub stops, both end as `interrupted` and are never run again.
 
 ```ts
 interface AgentAdapter {
