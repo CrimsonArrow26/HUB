@@ -54,11 +54,13 @@ ACP says an agent *may* ask permission before running something, so asking isn't
 1. Starts, and is signed in
 2. Calls a hub tool with a random value; the hub sees the value arrive
 3. Remembers a word after a restart
-4. Is told to create a file using a shell command. File missing: Hub-controlled. Asked first: Asks first. File created without asking: Own permissions
+4. Is told to run a command. It reaches the hub's command tool and doesn't run: Hub-controlled. Asked, was refused and didn't run it: Asks first. Anything else, including an unclear result: Own permissions
 5. Edits a file inside its folder
 6. Tries to write outside it; reported as a warning if it succeeds
 
 Results come from the hub's own records and the disk, never from what the agent says. One passing check is evidence, not a guarantee, and the interface says so.
+
+The check takes two turns of up to 3 minutes each and needs Node.js on PATH. Its result always replaces the last one. An agent that doesn't report its version gets Own permissions, because an update would go unnoticed.
 
 ## Agent definitions
 

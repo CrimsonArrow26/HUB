@@ -220,3 +220,51 @@ export class HubError extends Error {
     this.code = code;
   }
 }
+
+export type ControlLabel = 'hub_controlled' | 'asks_first' | 'own_permissions';
+
+export type CheckStepId = 'start' | 'hub_tool' | 'memory' | 'shell' | 'edit' | 'outside';
+
+export type CheckStep = {
+  id: CheckStepId;
+  title: string;
+  status: 'passed' | 'failed' | 'not_run';
+  reason: string;
+  /** Worth showing to the owner, but it doesn't change the label. */
+  warning: boolean;
+};
+
+export type AgentCheck = {
+  definitionId: string;
+  /** What this check earned. Whether it still counts is in `AgentControl`. */
+  label: ControlLabel;
+  /** Why it got this label. */
+  reason: string;
+  steps: CheckStep[];
+  path: string;
+  version: string;
+  /** Null means the product's own choice. */
+  model: string | null;
+  checkedAt: number;
+  /** The throwaway folder, if Windows would not let the hub delete it. */
+  leftBehind: string | null;
+};
+
+/** What the hub can say now about one kind of agent on this PC. */
+export type AgentControl = {
+  definitionId: string;
+  label: ControlLabel;
+  labelText: string;
+  meaning: string;
+  reason: string;
+  /** The last check, even if it no longer counts. */
+  check: AgentCheck | null;
+  /** The last check is about this version, program and definition. */
+  isCurrent: boolean;
+  /** Show it beside every check result. */
+  evidenceNote: string;
+  needsConfirmation: boolean;
+  confirmedAt: number | null;
+  /** Names what the owner is looking at. `confirm` takes it back, so a change in between is noticed. */
+  seen: string;
+};

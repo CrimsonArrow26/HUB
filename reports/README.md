@@ -4,6 +4,7 @@ One report for each finished piece of work, newest first. `progress.md` is the s
 
 | Report | Covers |
 |---|---|
+| [11](11-agent-check.md) | Agent check and control labels |
 | [10](10-routing.md) | Giving work to the right agent |
 | [09](09-any-agent.md) | Connecting any agent |
 | [08](08-folder-turns.md) | Folder turns and commits |

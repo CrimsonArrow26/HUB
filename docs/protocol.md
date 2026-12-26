@@ -57,7 +57,7 @@ type TurnResult =
 
 Adapters are chosen by an agent definition's `connect` value; see [agents.md](agents.md). A platform is an open text id, not a fixed list. Join instructions come from the definition, not the adapter.
 
-Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals, allowed_commands, turns, folders, folder_turns, notes, note_files, usage, agent_usage, owner_notices, helper_questions, events`.
+Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals, allowed_commands, turns, folders, folder_turns, notes, note_files, usage, agent_usage, owner_notices, helper_questions, agent_checks, agent_confirmations, events`.
 
 ## Task transitions
 

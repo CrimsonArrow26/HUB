@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 05:49 - Agent check and control labels (Phase 4 task 4)
+- **Asked:** the hub should work with any agent; this shows how far each can be controlled
+- **Changed:** `src/server/check.ts`, `src/shared/types.ts`, its test and stand-in agent, docs. Tables were added with the routing commit. Report: `reports/11-agent-check.md`
+- **Checked:** build passes; 1 of 4 tests passed at first, 4 of 4 after running them one at a time, and again after the types moved. Full tests not run
+- **Problems:** not connected yet; no real agent checked
+- **Next:** the scheduler
+
 ## 2026-12-26 05:48 - Work goes to the right agent (Phase 2 task 2b)
 - **Asked:** strong models for major work, smaller models from any company for light work
 - **Changed:** `src/server/{tasks,router,limits,rooms,mcp,http,folder,main,usage,migrations}.ts`, `src/shared/types.ts`, tests, docs. Report: `reports/10-routing.md`

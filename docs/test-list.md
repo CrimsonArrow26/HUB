@@ -13,6 +13,7 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 | Full `npm test` on a clean copy | Everything automated, including the renamed text in `tests/files.test.ts` |
 | One task from plan to done with fake agents | Routing, folder turns, commits, notes, usage and wake-ups together |
 | Routing: two builders and a stage unclaimed for 5 minutes; the only strong builder at its limit with major work waiting; your assignment to a weaker agent kept over a restart; a task split, sent back to the planner and split again | Moves once, one message, assigned after the reset, no duplicate parts |
+| Agent check through the API and scheduler: check, confirm, start; close the hub during a check; change a definition before confirming | Labels are enforced, nothing left behind |
 | Stop the hub in the middle of that task and restart | Leases, unfinished turns, notes and commits recover |
 | One tampering run: an agent changes `.hub/`, `.git/config` and hooks during its turn | Codex can edit `.hub/`; hub commits must not start planted programs |
 | Folder turns: two hubs on one database; a linked worktree, submodules and Git LFS; a large repository; another program holding `.git/index.lock`; the hub stopped while opening or closing a room | One holder, no lost work, clear refusals |
@@ -33,6 +34,7 @@ Uses the owner's limits, so each product gets as few turns as possible.
 | Antigravity without a model turn where possible: project paths with brackets or accents, a link out of the project, the same path on another drive, personal skills, hub tools not on its list | Its permission rules |
 | Real output when signed out or out of quota, when it happens | Pausing with the right reason |
 | OpenCode through ACP with a free model: hub tool call, resume after an idle stop, model choice, cancel, a permission request that shows its command, and nothing left running after the hub closes | The general agent connection |
+| The agent check once per product, OpenCode included | Hub-controlled for the main three; OpenCode's request wording and whether a refusal ends its turn with an error; no folder or program left behind |
 | Finding the built-in agents that are installed on this PC | Agent definitions |
 
 ## Before release

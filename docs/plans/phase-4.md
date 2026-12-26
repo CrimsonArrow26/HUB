@@ -40,10 +40,10 @@ Read `docs/agents.md` first. Comes after Phase 3 because permission requests nee
 ### Task 4: agent check and control labels
 **Files:** `src/server/check.ts`, `tests/check.test.ts`; fixtures that behave well, ask first, and run commands without asking
 
-- [ ] `each fixture earns the right label`
-- [ ] `agent that lies about its result is judged by the disk`
-- [ ] `new version or changed definition drops the label to Own permissions`
-- [ ] `Own permissions agent cannot start until the owner confirms it`
+- [x] `each fixture earns the right label`
+- [x] `agent that lies about its result is judged by the disk`
+- [x] `new version or changed definition drops the label to Own permissions`
+- [x] `Own permissions agent cannot start until the owner confirms it`
 
 ### Task 5: live check
 The owner approved installing the OpenCode CLI for this. Download the official release named in the ACP registry into `%LOCALAPPDATA%\agent-hub\tools`, check its SHA-256 against the registry, and change no global settings or PATH.

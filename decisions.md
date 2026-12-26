@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Unclear check results count as Own permissions
+A missing file alone doesn't prove an agent has no shell, so Hub-controlled needs the command to arrive through the hub. The check always refuses the command and proves a run with a value only a program can work out. Your confirmation covers one agent definition, version and location, not each room, so it isn't asked repeatedly.
+
 ## 2026-12-26 - One agent per stage, and only it can claim
 The hub tells one agent instead of everyone who could do the work. That avoids races and waking several agents for one job, which would use their limits. The cost is a wait of up to 5 minutes if that agent doesn't respond.
 
