@@ -27,10 +27,10 @@ Rules are in `docs/coordination.md`.
 - [x] `safe list runs now`: each command in the design
 - [x] `needs approval`: `git diff --output=x`, `git log --ext-diff`, `git -c core.pager=x log`, `npm test & del x`, `npm test\nwhoami`, `npm run test:all`, `npm install`, `NPM TEST -- %PATH%`, an empty command
 - [ ] `always-allowed command matches exactly and only in its project`
-- [ ] `exit code and output are recorded`
-- [ ] `stop ends the whole process tree`
-- [ ] `output is capped at 5 MB and the command keeps running`
-- [ ] `hub tokens are absent from the command environment`
+- [x] `exit code and output are recorded`
+- [x] `stop ends the whole process tree`
+- [x] `output is capped at 5 MB and the command keeps running`
+- [x] `hub tokens are absent from the command environment`
 
 ### Task 3: approvals and tools
 **Files:** `src/server/approvals.ts`, additions to `mcp.ts` and `http.ts`, tests

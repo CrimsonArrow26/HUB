@@ -99,6 +99,13 @@ export const migrations: readonly string[] = [
   ) STRICT;
   CREATE INDEX runs_by_room ON runs (room_id, created_at);
 
+  CREATE TABLE run_output (
+    run_id TEXT NOT NULL REFERENCES runs (id),
+    start INTEGER NOT NULL, -- byte offset of this part in the whole output
+    data BLOB NOT NULL, -- UTF-8, never ending inside a character
+    PRIMARY KEY (run_id, start)
+  ) STRICT;
+
   CREATE TABLE approvals (
     id TEXT PRIMARY KEY,
     room_id TEXT NOT NULL REFERENCES rooms (id),

@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 05:32 - Shared terminal (Phase 3 task 2)
+- **Asked:** one terminal per working agent, shared with everyone
+- **Changed:** `src/server/terminal.ts` with tests; `run_output` table. Report: `reports/05-shared-terminal.md`
+- **Checked:** build passes; the terminal's own 24 tests passed before the table moved into the shared tables file and a test token was replaced. Full tests not run, added to `docs/test-list.md`
+- **Problems:** work stopped from 03:20 to 05:30 because the Claude usage limit was reached. Agents can't use the terminal until approvals are built
+- **Next:** approvals and command tools; notes, usage limits and folder turns are in progress
+
 ## 2026-12-26 03:20 - File tools and command rules (Phase 2 task 2b, Phase 3 task 2 first half)
 - **Asked:** build Agent Hub to the approved plan
 - **Changed:** `src/server/{files,policy}.ts` with tests; `.vitest/` is ignored by git. Report: `reports/04-files-and-command-rules.md`
