@@ -18,8 +18,11 @@ export type AntigravityOptions = {
 
 /** The values the installed version names in its own error. Each model accepts only some of them. */
 const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
-const READ_TOOLS = ['read_file'];
-const WRITE_TOOLS = ['read_file', 'write_file', 'edit_file'];
+/**
+ * Listed in every turn, because a conversation keeps the tools and the text it started with.
+ * What a turn may write is up to its permission rules, which are read anew each time.
+ */
+const TOOLS = ['read_file', 'write_file', 'edit_file'];
 /** The name of our agent definition. */
 const AGENT = 'hubworker';
 const PERMISSION_MODE = 'request-review';
@@ -235,15 +238,13 @@ function settingsWith(allow: string[], deny: string[]) {
   };
 }
 
-function agentDefinition({ cwd, access }: TurnInput): string {
+function agentDefinition({ cwd }: TurnInput): string {
   const project = forwardSlashes(resolve(cwd));
-  const tools = access === 'write' ? WRITE_TOOLS : READ_TOOLS;
-  const editing = access === 'write' ? 'Never change anything in its `.hub` or `.git` folder.' : 'You can read files but not change them.';
   return `---
 name: ${AGENT}
 description: Works in an Agent Hub room.
 tools:
-${tools.map((tool) => `  - ${tool}`).join('\n')}
+${TOOLS.map((tool) => `  - ${tool}`).join('\n')}
 excludeDefaultComponents: true
 mainAgent: true
 subagent: false
@@ -252,7 +253,7 @@ commandExecutionPolicy: off
 You are one of several agents in an Agent Hub room, working on the project in ${project}.
 
 - Your working directory is not the project. Always use full paths that start with ${project}/.
-- ${editing}
+- Change files only in a turn in which the hub says you have the project folder, with write_file and edit_file. In other turns they are refused. Never change anything in its \`.hub\` or \`.git\` folder.
 - Read the files with the project's rules that the hub names before other work, and follow them.
 - You have no shell. To list or search files, use the tools of the "hub" MCP server.
 - If a tool is missing or refused, say so. Never look for a way around it.

@@ -95,7 +95,9 @@ Approve or deny commands as they come up, in the terminal, or in a window with `
 | `/task <text>` | Add one task |
 | Ctrl+Backspace | Delete the word before the cursor |
 | `/tasks`, `/runs`, `/usage`, `/notes` | See tasks, commands, usage limits and shared notes |
-| `/terminals` | See one pane per working agent |
+| `/logs claude` | See every step and command of an agent's latest turn |
+| `/run <id>` | See what one command printed |
+| `/terminals` | Watch one pane per working agent |
 | `/pause`, `/resume` | Pause and resume the room |
 | `/add claude`, `/stop claude`, `/remove claude` | Add an agent or bring a stopped one back, stop it, or take it out of the room and free its name |
 | `/model claude auto` | Fit the model to each task: small ones for docs, the strongest for major work. This is the default |
@@ -110,7 +112,9 @@ Approve or deny commands as they come up, in the terminal, or in a window with `
 
 ![The dashboard in the terminal](docs/images/dashboard.png)
 
-Agents' messages, plans and notes keep their form in both interfaces: headings, lists, tables, code and coloured changes. Each agent has its own colour.
+Agents' messages, plans and notes keep their form in both interfaces: headings, lists, tables, code and coloured changes. Each agent has its own colour, and Antigravity is always cyan. What you write is white on dark graphite.
+
+While an agent works, the room shows one line with its current step and time. When it finishes, you get its walkthrough of the work and a count of steps and commands. Commands no longer scroll past; `/logs` has them. Requests for your approval and errors still appear at once.
 
 ![An agent's message in the terminal](docs/images/message.png)
 
@@ -170,7 +174,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 821 of 821 pass |
+| Automated tests, with fake agents | 823 of 823 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

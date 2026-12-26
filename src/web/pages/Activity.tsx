@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { clock, nameOf, statusWords, waitingCount } from '../../client/describe.ts';
+import { clock, currentStep, nameOf, statusWords, waitingCount } from '../../client/describe.ts';
 import { agentColour } from '../../client/rich.ts';
 import { turnBlocks } from '../../client/turns.ts';
 import type { RoomProps } from '../App.tsx';
@@ -39,7 +39,10 @@ export function Activity({ api, state }: RoomProps) {
             return (
               <article key={agent.id} className="pane">
                 <h2><span className={`agent-${agentColour(agents, agent.id)}`}>{agent.name}</span> <span className="quiet">{task ? task.title : 'Working'}</span></h2>
-                <div className="live">{blocks.length ? <Blocks blocks={blocks.slice(-12)} /> : <p className="quiet">Nothing written yet.</p>}</div>
+                <details>
+                  <summary><span className="quiet">{currentStep(state, agent.id) ?? 'Starting'}</span></summary>
+                  <div className="live">{blocks.length ? <Blocks blocks={blocks.slice(-12)} /> : <p className="quiet">Nothing written yet.</p>}</div>
+                </details>
               </article>
             );
           })}
@@ -57,7 +60,7 @@ export function Activity({ api, state }: RoomProps) {
           </li>
         )}
         {shown.map((message) => (
-          <li key={message.id} className={message.from === 'hub' ? 'quiet' : ''}>
+          <li key={message.id} className={message.from === 'hub' ? 'quiet' : message.from === 'user' ? 'yours' : ''}>
             <header>
               <strong className={`agent-${agentColour(agents, message.from)}`}>{nameOf(state, message.from)}</strong>
               {message.from !== 'hub' && message.to !== 'all' && <span className="quiet"> to {nameOf(state, message.to)}</span>}

@@ -1,6 +1,7 @@
 import type { Api, JoinSteps, Product, Sent } from '../client/api.ts';
 import { agentTone, duration, isOpenTask, limitTone, nameOf, present, runStatus, runTone, shortId, statusWords, taskTone, taskWords, undecided } from '../client/describe.ts';
 import { agentColour, parseRich, say, table, type Block, type Span } from '../client/rich.ts';
+import { turnBlocks } from '../client/turns.ts';
 import type { RoomState } from '../client/store.ts';
 import { exactText, safeText } from '../shared/text.ts';
 import { AUTO_MODEL, levels, noteFiles, roles, type Agent, type Level, type NoteFile, type Role } from '../shared/types.ts';
@@ -104,6 +105,26 @@ const commands: Record<string, Command> = {
             shortId(run.id), { text: oneLine(run.command), code: true }, { text: runStatus(run), tone: runTone(run) }, agentName(state, run.agentId),
           ])),
           say(`/run <id> shows the output.${isRunning ? ' /end <id> stops a running command.' : ''}`, { tone: 'quiet' }),
+        ],
+      };
+    },
+  },
+  logs: {
+    usage: '/logs [agent]', about: "Every step and command of an agent's latest turn",
+    run([name], _rest, { state }) {
+      const id = name ? agent(state, name).id : state.output.at(-1)?.agentId;
+      const steps = id ? turnBlocks(state.output, id) : [];
+      if (!id || steps.length === 0) return { lines: [name ? `${name} has done nothing lately.` : 'No agent has done anything lately.'] };
+      const last = state.output.findLast(({ agentId }) => agentId === id)!.turnId;
+      const since = state.output.find(({ turnId }) => turnId === last)!.at;
+      const runs = state.runs.filter((run) => run.agentId === id && run.createdAt >= since).toReversed();
+      return {
+        blocks: [
+          { kind: 'text', spans: [agentName(state, id)] }, ...steps,
+          ...(runs.length ? [
+            table(['Id', 'Command', 'Status'], runs.map((run) => [shortId(run.id), { text: oneLine(run.command), code: true }, { text: runStatus(run), tone: runTone(run) }])),
+            say('/run <id> shows what a command printed.', { tone: 'quiet' }),
+          ] : []),
         ],
       };
     },

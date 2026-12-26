@@ -465,7 +465,8 @@ function quoteArgument(arg: string): string {
 /** Hub tokens are removed by name, and by value in case one was set under another name. */
 function commandEnv(base: Env, secrets: string[]): Record<string, string> {
   const entries = Object.entries(cleanEnv(base)).filter(([, value]) => !secrets.some((secret) => secret && value.includes(secret)));
-  return Object.fromEntries(entries);
+  // A pager waits for keys that no agent can press.
+  return { ...Object.fromEntries(entries.filter(([name]) => name.toUpperCase() !== 'GIT_PAGER')), GIT_PAGER: 'cat' };
 }
 
 /** How much of the end of `text` could be the start of a secret that is still arriving. */

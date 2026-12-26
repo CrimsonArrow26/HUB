@@ -167,7 +167,8 @@ describe.concurrent('private files', () => {
 
     const toolsOf = (call: Call) => definitionOf(call).match(/^tools:\n((?: {2}- .*\n)+)/m)![1]!.match(/\w+/g);
     expect(toolsOf(write)).toEqual(['read_file', 'write_file', 'edit_file']);
-    expect(toolsOf(read)).toEqual(['read_file']);
+    // A conversation keeps the definition it started with, so only the permissions above may differ.
+    expect(definitionOf(read)).toBe(definitionOf(write));
     for (const call of [write, read]) {
       expect(definitionOf(call)).toMatch(/excludeDefaultComponents: true[^]*subagent: false\ncommandExecutionPolicy: off\n---/);
       expect(definitionOf(call)).toContain(`working on the project in ${project}.`);

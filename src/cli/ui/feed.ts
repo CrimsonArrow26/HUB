@@ -1,9 +1,10 @@
 import type { HubEvent, Message, Note, Task } from '../../shared/types.ts';
 import { exactText, safeText } from '../../shared/text.ts';
 import type { Run, TurnOutput } from '../../client/api.ts';
-import { agentTone, clock, nameOf, runStatus, runTone, shortId, taskTone, taskWords } from '../../client/describe.ts';
+import { agentTone, clock, nameOf, runStatus, runTone, shortId, stopwatch, taskTone, taskWords } from '../../client/describe.ts';
 import { agentColour, parseRich, say, type Block, type Tone } from '../../client/rich.ts';
 import type { RoomState } from '../../client/store.ts';
+import { closingText, endedWithMessage, stepCount } from '../../client/turns.ts';
 
 /** One entry of the room's history. Entries are printed once and then belong to the terminal. */
 export type FeedItem = { key: string; at: number | null; who: string; text: string; quiet: boolean;
@@ -12,12 +13,19 @@ export type FeedItem = { key: string; at: number | null; who: string; text: stri
   /** The colour of the agent in `who`. */
   agent?: number | undefined;
   tone?: Tone | undefined;
+  /** The owner wrote it, so it stands out. */
+  isYours?: boolean;
 };
+
+type EndedTurn = { id: string; agentId: string; status: string; startedAt: number; endedAt: number | null };
 
 let own = 0;
 /** An answer to a command, which only this window shows. */
 export const localItem = (blocks: Block[]): FeedItem => ({ key: `local-${own++}`, at: null, who: '', text: '', quiet: false, blocks });
 export const localText = (text: string, tone?: Tone): FeedItem => localItem([say(text, tone && { tone })]);
+
+/** A command as the owner typed it. */
+export const typedItem = (text: string): FeedItem => ({ ...localText(text), isYours: true });
 
 export function messageItem(state: RoomState, message: Message): FeedItem | null {
   // What the hub tells one agent is already on screen as a task or a command.
@@ -25,7 +33,7 @@ export function messageItem(state: RoomState, message: Message): FeedItem | null
   const to = message.to === 'all' || message.from === 'hub' ? '' : ` to ${nameOf(state, message.to)}`;
   return {
     key: `message-${message.id}`, at: message.createdAt, who: `${nameOf(state, message.from)}${to}`, text: safeText(message.text), quiet: message.from === 'hub',
-    agent: agentColour(state.agents, message.from),
+    agent: agentColour(state.agents, message.from), isYours: message.from === 'user',
     // The hub's own words hold titles and file names, which aren't meant as formatting.
     ...(message.from !== 'hub' && { blocks: parseRich(message.text) }),
   };
@@ -65,8 +73,11 @@ export function createFeed(state: RoomState) {
           const run = data.run as Run;
           if (runs.get(run.id) === run.status) return null;
           runs.set(run.id, run.status);
-          return { ...item(nameOf(now, run.agentId), '', true, run.agentId, runTone(run)), text: `Command ${shortId(run.id)}, ${runStatus(run)}: ${exactText(run.command)}` };
+          // The others are counted when the turn ends. A background command goes on after it.
+          if (!run.background || run.status === 'awaiting_approval' || run.status === 'denied') return null;
+          return { ...item(nameOf(now, run.agentId), '', true, run.agentId, runTone(run)), text: `Command ${shortId(run.id)}, ${runStatus(run)}: ${exactText(run.command)}${run.status === 'running' ? `. /run ${shortId(run.id)} shows it, /end ${shortId(run.id)} stops it` : ''}` };
         }
+        case 'turn.updated': return turnItem(now, data.turn as EndedTurn, `event-${seq}`, at);
         case 'agent.updated': {
           const agent = data.agent as RoomState['agents'][number];
           const before = agents.get(agent.id);
@@ -96,6 +107,25 @@ export function createFeed(state: RoomState) {
           return null;
       }
     },
+  };
+}
+
+/** One entry for a whole turn: how much was done, and the agent's own account of it unless it just wrote that to the owner. */
+function turnItem(state: RoomState, { id, agentId, status, startedAt, endedAt }: EndedTurn, key: string, at: number): FeedItem | null {
+  if (endedAt === null) return null;
+  const name = nameOf(state, agentId);
+  const steps = stepCount(state.output, id);
+  const commands = state.runs.filter((run) => run.agentId === agentId && run.createdAt >= startedAt);
+  const failed = commands.filter((run) => run.status === 'exited' && run.exitCode !== 0).length;
+  const hasReported = endedWithMessage(state.output, id) && state.messages.some(({ from, to, createdAt }) => from === agentId && (to === 'user' || to === 'all') && createdAt >= startedAt);
+  const account = status === 'ok' && !hasReported ? closingText(state.output, id) : '';
+  if (!account && commands.length === 0) return null;
+  const count = (many: number, what: string) => `${many} ${what}${many === 1 ? '' : 's'}`;
+  const done = [count(steps, 'step'), ...(commands.length ? [`${count(commands.length, 'command')}${failed ? `, ${failed} failed` : ''}`] : [])].join(', ');
+  const summary = `Worked ${stopwatch(endedAt - startedAt)}: ${done}. /logs ${name} shows them`;
+  return {
+    key, at, who: name, text: summary, quiet: !account, agent: agentColour(state.agents, agentId),
+    ...(account && { blocks: [...parseRich(account), say(summary, { tone: 'quiet' })] }),
   };
 }
 

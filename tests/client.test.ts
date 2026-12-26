@@ -5,7 +5,8 @@ import { createFeed } from '../src/cli/ui/feed.ts';
 import { createApi, type Product, type TurnOutput } from '../src/client/api.ts';
 import { currentStep, duration, nameOf, usageLines } from '../src/client/describe.ts';
 import { connectRoom } from '../src/client/store.ts';
-import { layOut } from '../src/cli/ui/Rich.ts';
+import { colourOf, layOut } from '../src/cli/ui/Rich.ts';
+import { agentColour } from '../src/client/rich.ts';
 import { turnBlocks } from '../src/client/turns.ts';
 import { exactText, safeText } from '../src/shared/text.ts';
 import type { HubEvent } from '../src/shared/types.ts';
@@ -206,6 +207,62 @@ test('the feed shows each step once and leaves out what the hub tells one agent'
   expect(about.filter((line) => line.includes('Planning'))).toHaveLength(1);
   expect(about.at(-1)).toMatch(/Cart: Blocked.*Which cart\?/);
   expect(shown.join()).not.toContain('\x1b');
+});
+
+test('a turn is one entry with the agent\'s account, and /logs has the rest', async () => {
+  const { client, addAgent, settle, room, ctx, messages, type } = await setup();
+  const bo = addAgent('bo', ['builder']);
+  await settle();
+  const feed = createFeed(client.state()!);
+  const run = (id: string, more: object) => ({ run: { id, roomId: room, agentId: bo.id, command: `run ${id}`, background: false, status: 'running', exitCode: null, createdAt: ctx.now(), ...more } });
+  const play = async (turnId: string, more: () => void = () => {}) => {
+    const shown: string[] = [];
+    const stop = client.onEvent((event: HubEvent) => {
+      const item = feed.add(client.state()!, event);
+      if (item) shown.push(item.blocks ? layOut(item.blocks, 200).map((line) => line.map(({ text }) => text).join('')).join('|') : item.text);
+    });
+    const turn = { id: turnId, roomId: room, agentId: bo.id, status: 'running', startedAt: ctx.now(), endedAt: null as number | null };
+    ctx.events.append(room, 'turn.updated', { turn });
+    const output = (kind: string, text: string) => ctx.events.append(room, 'turn.output', { turnId, agentId: bo.id, kind, text });
+    output('tool', 'Model: small');
+    output('text', 'Let me look.');
+    output('tool', 'Edit README.md');
+    more();
+    output('text', 'I changed **');
+    output('text', 'one line**.');
+    ctx.events.append(room, 'turn.updated', { turn: { ...turn, status: 'ok', endedAt: ctx.now() + 63_000 } });
+    await settle();
+    stop();
+    return shown;
+  };
+  expect(await play('one', () => {
+    for (const [id, exitCode] of [['aaaaaa1', 0], ['bbbbbb2', 1]] as const) {
+      ctx.events.append(room, 'run.created', run(id, {}));
+      ctx.events.append(room, 'run.updated', run(id, { status: 'exited', exitCode }));
+    }
+  })).toEqual(['I changed one line.||Worked 1:03: 1 step, 2 commands, 1 failed. /logs bo shows them']);
+  const logs = JSON.stringify((await type('/logs')).blocks);
+  for (const part of ['Edit README.md', 'run aaaaaa1', 'Exited with code 1']) expect(logs).toContain(part);
+
+  // Nothing twice: this time it wrote to the owner itself.
+  ctx.clock.now += 100_000;
+  const tell = (text: string) => void messages.send({ roomId: room, from: bo.id, to: 'user', text });
+  expect(await play('two', () => {
+    tell('Done.');
+    ctx.events.append(room, 'turn.output', { turnId: 'two', agentId: bo.id, kind: 'tool', text: 'hub_send_message user' });
+  })).toEqual(['Done.']);
+  // A message at the start doesn't replace the account.
+  ctx.clock.now += 100_000;
+  expect(await play('three', () => tell('Starting.'))).toEqual(['Starting.', expect.stringContaining('I changed one line.')]);
+});
+
+test('what you type stands out, and Antigravity is cyan', async () => {
+  const { client, api, room, settle } = await setup();
+  await api.send(room, 'all', 'Hello');
+  await settle();
+  expect(createFeed(client.state()!).start()).toMatchObject([{ who: 'You', isYours: true }]);
+  const agents = [{ id: 'a', platform: 'claude' }, { id: 'b', platform: 'antigravity' }, { id: 'c', platform: 'codex' }];
+  expect(agents.map(({ id }) => colourOf({ agent: agentColour(agents, id) }))).toEqual(['#1e71e6', '#00b7c7', '#9552e1']);
 });
 
 test('panes show the latest turn, joining pieces of one text', () => {

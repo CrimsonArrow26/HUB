@@ -322,4 +322,8 @@ export const migrations: readonly string[] = [
   UPDATE agents SET model = 'auto', level = CASE platform WHEN 'antigravity' THEN 'standard' ELSE 'strong' END
   WHERE mode = 'hub' AND model IS NULL AND level = 'standard' AND platform IN ('claude', 'codex', 'antigravity');
   `,
+  `
+  -- Antigravity conversations that began without the folder can never write files, so each agent starts a new one.
+  UPDATE agents SET session_id = NULL WHERE mode = 'hub' AND platform = 'antigravity';
+  `,
 ];

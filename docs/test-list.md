@@ -8,9 +8,10 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 
 ## Next run: after the next major change
 
-- The web page Agents: Remove agent, and the model `auto` in both forms, at 375 and 1280.
 - `auto` with a major task (Claude on Opus), and with Codex.
 - A request for changes typed as plain text, with the real agents: it should become tasks.
+
+Run on 2026-12-26, after the quieter feed: full `npm test` (823 of 823), the web pages Activity, Agents and Add agent at 375 and 1280, and turns of the real Claude and Antigravity in the terminal.
 
 Run on 2026-12-26, after removing agents and the model `auto`: full `npm test` (821 of 821), and a light docs task with the real Claude and Antigravity, planned by Sonnet and built by Gemini Helium up to a command that waited for approval.
 

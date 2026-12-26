@@ -257,14 +257,14 @@ test('reading in parts never splits a character or skips data', async () => {
 });
 
 test('hub tokens are absent from the command environment', async () => {
-  const env = { ...process.env, HUB_TOKEN: token, AGENT_HUB_DATA: 'x', OTHER: `Bearer ${token}`, KEPT: 'yes' };
+  const env = { ...process.env, HUB_TOKEN: token, AGENT_HUB_DATA: 'x', OTHER: `Bearer ${token}`, KEPT: 'yes', GIT_PAGER: 'less' };
   const { terminal, base, run, finished, output } = setup({ env, secrets: [token] });
   const own = terminal.start({ ...base, command: 'own', argv: [node, fixture, 'env'], env: { ...env, EXTRA: '1' } });
   const usual = run('env');
   for (const [started, extra] of [[usual, undefined], [own, '1']] as const) {
     await finished(started);
     const found = JSON.parse(output(started).match(/ENV(.*)\r\n/)![1]!);
-    expect(found).toMatchObject({ KEPT: 'yes' });
+    expect(found).toMatchObject({ KEPT: 'yes', GIT_PAGER: 'cat' });
     expect(found.EXTRA).toBe(extra);
     expect(Object.keys(found)).not.toEqual(expect.arrayContaining(['HUB_TOKEN']));
     expect(found.AGENT_HUB_DATA ?? found.OTHER).toBeUndefined();

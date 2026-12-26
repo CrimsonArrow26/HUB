@@ -124,8 +124,11 @@ export const diffTone = (line: string): Tone | undefined =>
   /^\+(?!\+\+)/.test(line) ? 'good' : /^-(?!--)/.test(line) ? 'bad' : /^@@/.test(line) ? 'accent' : undefined;
 
 export const AGENT_COLOURS = 5;
+/** Cyan, chosen by the owner. */
+const ANTIGRAVITY_COLOUR = AGENT_COLOURS;
 /** Agents keep their colour while the room exists. Null for you and the hub. */
-export function agentColour(agents: { id: string }[], id: string | null): number | undefined {
+export function agentColour(agents: { id: string; platform?: string }[], id: string | null): number | undefined {
   const index = agents.findIndex((agent) => agent.id === id);
+  if (agents[index]?.platform === 'antigravity') return ANTIGRAVITY_COLOUR;
   return index < 0 ? undefined : index % AGENT_COLOURS;
 }

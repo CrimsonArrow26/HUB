@@ -16,6 +16,7 @@
   --agent-2: light-dark(#8538dc, #ba8eeb);
   --agent-3: light-dark(#1d7433, #2eb951);
   --agent-4: light-dark(#ba217b, #e87fbc);
+  --agent-5: light-dark(#0b7285, #22c7d9);
   --terminal: #101113;
   --terminal-text: #ececef;
   --mono: 'Cascadia Mono', Consolas, monospace;
@@ -63,6 +64,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-2 { color: var(--agent-2); }
 .agent-3 { color: var(--agent-3); }
 .agent-4 { color: var(--agent-4); }
+.agent-5 { color: var(--agent-5); }
+/* What the owner wrote. Everything inside takes its dark colours. */
+.feed > .yours { color-scheme: dark; background: #33363c; color: #ffffff; }
+.feed > .yours .quiet, .feed > .yours .meta { color: #d3d5da; }
 .prose { max-width: 70ch; }
 .quiet { color: var(--quiet); font-size: 0.875rem; }
 .meta { color: var(--quiet); font-size: 0.75rem; line-height: 1.4; }
@@ -171,6 +176,8 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-size: 0.875re
 .pane { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
 .pane h2 { padding: 8px 12px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane .live { height: 200px; padding: 8px 12px; font-size: 0.875rem; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.pane summary { min-height: 44px; padding: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.pane details[open] summary { border-bottom: 1px solid var(--line); }
 .pane .live > * { flex-shrink: 0; }
 .dock { position: sticky; bottom: 0; z-index: 5; display: grid; gap: 8px; margin-inline: -24px; padding: 16px 24px; background: var(--canvas); border-top: 1px solid var(--line); }
 .dock.still { position: static; }

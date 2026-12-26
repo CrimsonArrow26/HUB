@@ -2,15 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { EventEmitter } from 'node:events';
 import { Box, Static, Text, useApp, useInput, useStdin, useStdout, useWindowSize } from 'ink';
 import type { Api, Product } from '../../client/api.ts';
-import { nameOf, undecided, waitingCount } from '../../client/describe.ts';
+import { currentStep, nameOf, stopwatch, undecided, waitingCount } from '../../client/describe.ts';
 import type { RoomClient, RoomState } from '../../client/store.ts';
 import { InputError, runInput, type Result, type View } from '../commands.ts';
 import { suggest } from '../suggest.ts';
 import { Approval, approvalParts, Question, type Answer } from './Approval.ts';
 import { Dashboard, type Detail } from './Dashboard.ts';
-import { createFeed, localItem, localText, timeOf, type FeedItem } from './feed.ts';
+import { createFeed, localItem, localText, timeOf, typedItem, type FeedItem } from './feed.ts';
 import { agentColour, say } from '../../client/rich.ts';
-import { turnBlocks } from '../../client/turns.ts';
 import { h } from './h.ts';
 import { FOCUS_IN, Input } from './Input.ts';
 import { Panes } from './Panes.ts';
@@ -89,7 +88,7 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
     return () => void stdout.write('\x1b[?1004l');
   }, [stdout]);
   useEffect(() => {
-    if (!isDashboard) return;
+    if (!isDashboard && workingCount === 0) return;
     const timer = setInterval(() => tick((count) => count + 1), workingCount > 0 ? 1000 : 30_000);
     return () => clearInterval(timer);
   }, [isDashboard, workingCount > 0]);
@@ -126,7 +125,7 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
     try {
       const result = await runInput(text, { api, state, now: Date.now(), openLink });
       setValue((now) => (now === text ? '' : now));
-      if (text.startsWith('/') && (result.lines || result.blocks || result.copy)) print(localText(`> ${text}`, 'accent'));
+      if (text.startsWith('/') && (result.lines || result.blocks || result.copy)) print(typedItem(text));
       show(result, text);
     } catch (error) {
       // The text stays, so it can be corrected.
@@ -167,8 +166,6 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
   const listRows = Math.min(8, Math.max(3, rows - (approval ? 24 : 14)));
   const taken = listed > 0 ? Math.min(listRows, listed) + 2 : 0;
   const bigRows = Math.max(6, rows - (approval ? 18 : 9) - taken);
-  const paneRows = view.kind === 'panes' ? bigRows : Math.max(5, Math.min(10, Math.floor((rows - taken) / 3)));
-  const alone = working.length === 1 && state ? layOut(turnBlocks(state.output, working[0]!.id), width - 2).slice(-3) : [];
 
   const history = h(Static as typeof Static<FeedItem>, { items, children: (item: FeedItem) => h(FeedLine, { key: item.key, item, columns: width }) });
   if (isQuitting) return h(Box, { flexDirection: 'column', width }, history);
@@ -180,13 +177,15 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
         state, items, columns: width, rows: bigRows, now: Date.now(), isActive: !ask && value === '', detail, onDetail: setDetail,
         onRun: (runId) => goTo({ kind: 'run', runId }), onBack: () => goTo({ kind: 'feed' }),
       }) : null,
-    state && !run && view.kind !== 'dashboard' && (working.length >= 2 || (view.kind === 'panes' && working.length === 1))
-      ? h(Panes, { state, agents: working, columns: width, rows: paneRows, canSwitch: value === '' }) : null,
+    state && !run && view.kind === 'panes' && working.length > 0
+      ? h(Panes, { state, agents: working, columns: width, rows: bigRows, canSwitch: value === '' }) : null,
     view.kind === 'panes' && working.length === 0 ? h(Text, { dimColor: true }, 'No agent is working. Esc Back') : null,
-    !run && view.kind === 'feed' && alone.length > 0
-      ? h(Box, { flexDirection: 'column' },
-        h(Lines, { lines: [[{ text: `${working[0]!.name} is writing`, bold: true, agent: agentColour(state!.agents, working[0]!.id) }]] }),
-        h(Box, { marginLeft: 2 }, h(Lines, { lines: alone, isQuiet: true }))) : null,
+    // One row each. /logs and /terminals show the rest.
+    state && !run && view.kind === 'feed'
+      ? working.map(({ id, name }) => h(Text, { key: id, wrap: 'truncate' }, h(Lines, { lines: [[
+        { text: '● ', tone: 'accent' }, { text: name, bold: true, agent: agentColour(state.agents, id) },
+        { text: `  ${stopwatch(Date.now() - (state.workingSince[id] ?? Date.now()))}  ${currentStep(state, id) ?? 'Starting'}`, tone: 'quiet' },
+      ]] }))) : null,
     state && approval && !ask
       ? h(Approval, { request: approval, name: nameOf(state, approval.agentId), more: waitingCount(state) - 1, hasText: value !== '', columns: width, rows, onAnswer: answer }) : null,
     ask ? h(Question, {
@@ -214,9 +213,18 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
 
 /** The time and the mark before each entry. */
 const MARGIN = 8;
+/** What the owner wrote: white on dark graphite, whatever the terminal's own colours are. */
+const YOURS = { back: '#33363c', text: '#ffffff' };
 
 function FeedLine({ item, columns }: { item: FeedItem; columns: number }) {
   const { blocks = [say(item.text)], who, agent, tone } = item;
+  if (item.isYours) {
+    const inside = columns - (item.at === null ? 2 : MARGIN);
+    const start: Line = item.at === null ? [{ text: '> ', bold: true }] : [{ text: timeOf(item) }];
+    return h(Box, { width: columns, marginBottom: 1, backgroundColor: YOURS.back },
+      h(Box, { width: columns - inside, flexShrink: 0 }, h(Text, { color: YOURS.text }, h(Lines, { lines: [start] }))),
+      h(Text, { color: YOURS.text }, h(Lines, { lines: item.at === null ? layOut(blocks, inside) : [[{ text: who, bold: true }], ...layOut(blocks, inside)] })));
+  }
   if (item.at === null) return h(Box, { width: columns, marginBottom: 1 }, h(Lines, { lines: layOut(blocks, columns) }));
   const width = columns - MARGIN;
   const name = { text: who, bold: true, agent };

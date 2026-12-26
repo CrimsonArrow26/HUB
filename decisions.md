@@ -1,5 +1,16 @@
 # Decisions
 
+## 2026-12-26 - Antigravity always sees its write tools
+- **Choice:** the same agent definition in every turn. Permission rules refuse writing without the folder.
+- **Why:** Antigravity keeps the tools a conversation started with. One that began with a question could never edit files, and used shell commands that needed approval.
+- **Alternative:** a new conversation each time the folder is given, which would lose what it knew.
+- **Trade-off:** one barrier instead of two in read-only turns. Existing agents start one new conversation.
+
+## 2026-12-26 - The feed shows an account of each turn, not every command
+- **Choice:** one row per working agent, then the agent's own walkthrough with a count of steps and commands. `/logs` has the rest.
+- **Why:** the owner found the running commands hard to follow and asked for a walkthrough, with the logs on request.
+- **Trade-off:** the walkthrough is the agent's own words. The counts, including failed commands, come from the hub.
+
 ## 2026-12-26 - The hub picks a model for each task
 - **Choice:** the model setting `auto`, on by default for Claude, Codex and Antigravity. Definitions mark one model per level for it. The agent's level becomes the strongest model it may use.
 - **Why:** routing only chose between agents. With one agent per product, all of them "standard" and on the product's default model, light work ran on the strongest model.

@@ -211,8 +211,9 @@ agy --no-server --settings <file> --gemini_dir=<absolute private folder> --agent
 - Each agent's private folder is `<data folder>/antigravity/agents/<agent id>`. Start the program in its empty `work` folder, never in the project: there it loads the project's hooks and accepts a project agent with our agent's name. Nothing is written in the project.
 - `config`, `work` and `tmp` are rebuilt every turn, and the file with the token is removed afterwards.
 - `config/mcp_config.json`: `{"mcpServers":{"hub":{"serverUrl":"<hub>/mcp","headers":{"Authorization":"Bearer <token>"}}}}`.
-- `config/agents/hubworker/agent.md` lists only `read_file`, plus `write_file` and `edit_file` with the turn, with `excludeDefaultComponents: true` and `commandExecutionPolicy: off`.
+- `config/agents/hubworker/agent.md` lists only `read_file`, `write_file` and `edit_file`, in every turn, with `excludeDefaultComponents: true` and `commandExecutionPolicy: off`.
 - Settings: `toolPermission: "request-review"`, `allowNonWorkspaceAccess: false`, `sharedServer: "off"`; allow `mcp(hub/<tool>)` and `write_file(<project folder>)`, the last only with the turn; deny `command(*)`, `execute_url(*)`, `read_url(*)`, reading `config`, and writing to `.hub`, `.git` and the private folder. `useG1Credits: false` keeps paid credits unused.
+- A conversation keeps the tools and text of the agent definition it started with, also when resumed under another agent name. So the definition is the same in every turn, and only the settings decide about writing. Tried with 1.6.4 and two models: in turns without the folder, `write_file` and `edit_file` were refused each time, also after a turn with it.
 - Always pass settings: this PC's own Antigravity settings approve everything.
 - `--gemini_dir` is undocumented. It keeps personal rules, skills, hooks and servers out, and holds the conversations, so reuse it on resume. Sign-in still works.
 - With the normal temp folder, Antigravity could write anywhere under it despite the settings.

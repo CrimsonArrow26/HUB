@@ -6,8 +6,8 @@ import { h } from './h.ts';
 /** One row of the terminal. */
 export type Line = Span[];
 const tones: Record<Exclude<Tone, 'quiet'>, string> = { good: 'green', bad: 'red', wait: 'yellow', accent: 'cyan' };
-/** Each has a contrast of 4.5 to 1 on black and on white, because a terminal can have either. Cyan, green, yellow and red alone mean something else. */
-const agentColours = ['#1e71e6', '#be580f', '#9552e1', '#22873b', '#d8268e'];
+/** Each has a contrast of 4.5 to 1 on black and on white, because a terminal can have either, except the last, Antigravity's: the owner asked for a clear cyan. The terminal's own cyan, green, yellow and red alone mean something else. */
+const agentColours = ['#1e71e6', '#be580f', '#9552e1', '#22873b', '#d8268e', '#00b7c7'];
 const QUIET = { tone: 'quiet' } as const;
 
 export function Lines({ lines, isQuiet = false }: { lines: Line[]; isQuiet?: boolean }) {

@@ -108,7 +108,9 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 - `hub` in a project folder opens the interactive session. It attaches to the running hub, or starts one in the background.
 - Closing it leaves agents working. `hub stop` stops the hub. It refuses while a turn or command is running, unless you add `--force`.
 - Both interfaces use the same HTTP and WebSocket API through `src/client/`. Neither has a feature or rule of its own on the server.
-- Layout: the room feed scrolls in the terminal's normal history; a status line shows each agent, who has the turn, usage limits and pending approvals; when two or more agents work, a pane for each appears above it; the input box sits at the bottom.
+- Layout: the room feed scrolls in the terminal's normal history; a status line shows each agent, who has the turn, usage limits and pending approvals; one row per working agent above it gives its current step and time; the input box sits at the bottom.
+- At the end of a turn the feed shows one entry: the agent's own account of the work, and how many steps and commands it took. A line per command appears only for approvals and background commands. `/logs` and `/run` show the rest. The account is not stored as a message, so after reopening the interface only messages are listed.
+- What the owner typed is white on dark graphite.
 - Plain text is answered by one agent, `@all` by every agent, and `@claude`, `@codex` or `@agy` at the start by that agent.
 - An approval shows the agent, folder and exact command. `y` approves once, `n` denies, `a` always allows that exact command. It appears only while the input box is empty, and ignores keys for its first 500 ms, so typing can't approve by accident.
 - Control characters in agent text and command output are removed before display, so output can't fake an approval prompt or change the terminal.
@@ -120,6 +122,7 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 | `/run <id>` | Follow one command's output; Esc goes back |
 | `/pause`, `/resume`, `/stop <agent>` | Control work |
 | `/remove <agent>` | Take an agent out of the room. Its messages stay, and its name is free |
+| `/logs [agent]` | Every step and command of an agent's latest turn |
 | `/terminals` | Fill the window with one pane per working agent |
 | `/level <agent> <level>`, `/model <agent> <model>` | Change an agent's level or model |
 | `/assign <task> <agent>` | Choose the agent for the next stage yourself |

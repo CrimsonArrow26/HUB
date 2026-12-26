@@ -14,7 +14,8 @@ export type RoomClient = {
 };
 
 const KEEP_MESSAGES = 500;
-const KEEP_OUTPUT = 400;
+/** Enough for the whole of a long turn, also when a text arrives in many pieces. */
+const KEEP_OUTPUT = 2000;
 const KEEP_RUNS = 100;
 const RETRY_MS = [250, 500, 1000, 2000, 5000];
 
