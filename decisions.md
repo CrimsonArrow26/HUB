@@ -1,5 +1,17 @@
 # Decisions
 
+## 2026-12-26 - Git changes are announced; the ones that can start programs wait for a click
+Owner's choice: Git changes should be shared like other files instead of being undone. Settings that only name remotes, branches or people stay, and everyone in the room is told. The list of these is short and fixed: Git has many settings that start a program, and new versions add more, so everything not on the list goes to the owner's card. Keeping everything was the alternative; one line in `.git/config` could then run a program the next time the owner uses Git.
+
+## 2026-12-26 - Windows ties agents to what they start
+Each agent runs in a Windows job object, so its leftovers can be found and ended when it exits, and Windows ends them if the hub dies. It is called through `node:ffi`, which needs no package but is experimental in Node 26. Without it the hub works as before, with the record of started programs. Leftovers get 2 seconds to finish.
+
+## 2026-12-26 - Account limits over ACP
+Corrects "ACP has no field for account limits" below. The protocol has an experimental one, `quota/status`. The hub reads it with the package's stable part and checks every value itself, because the shape may change.
+
+## 2026-12-26 - "hub" is set up by npm link, after a question
+`npm run setup` says what it will do and asks. npm's own folder is normally on PATH already, so the hub never edits PATH; if the folder is missing there, it says which one to add. Editing PATH from a script can damage it.
+
 ## 2026-12-26 - A hook an agent writes waits for one click
 The owner wants to be able to ask an agent for a hook. The hub can't tell whether a hook is the one that was asked for, so it shows the exact change instead of allowing it by itself. Blocking hooks completely was the alternative; it would also stop the useful ones. These changes have their own table, because command approvals end with the turn and with the hub, and these must outlive both.
 

@@ -124,13 +124,22 @@ describe.concurrent('stopping', () => {
     expect(result).toEqual({ code: null, stderrTail: '', timedOut: false, aborted: true, lines: [] });
   });
 
-  test('a child holding the output open does not hang the run', async () => {
-    const result = await runAgent(['orphan']);
-    expect(result).toMatchObject({ code: 0, timedOut: false, aborted: false });
-    const { childPid } = JSON.parse(result.lines[0]!);
-    expect(isAlive(childPid)).toBe(true);
-    await stopTree(childPid);
-    await expectGone(childPid);
+  test('what a program leaves behind has gone when the run settles, also behind a .cmd file and when it holds the output open', async () => {
+    const dir = folder('leaves');
+    writeFileSync(join(dir, 'agent.cmd'), `@"${process.execPath}" "${agent}" %*\r\n`);
+    const results = await Promise.all([runAgent(['orphan']), run({ file: join(dir, 'agent.cmd'), args: ['orphan'] })]);
+    for (const result of results) {
+      expect(result).toMatchObject({ code: 0, timedOut: false, aborted: false });
+      expect(isAlive(JSON.parse(result.lines[0]!).childPid)).toBe(false);
+    }
+  });
+
+  test('what a program leaves behind may finish within its grace period', async () => {
+    const file = join(folder('grace'), 'done.txt');
+    const late = `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(file)}, 'x'), 700)`;
+    const code = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(late)}], { detached: true, stdio: 'ignore', windowsHide: true }).unref()`;
+    expect(await run({ args: ['-e', code] })).toMatchObject({ code: 0 });
+    expect(existsSync(file)).toBe(true);
   });
 
   test('stopTree called twice succeeds twice', async () => {
@@ -185,6 +194,13 @@ describe.concurrent('open input', () => {
     program.write('too late');
     await program.stop();
     expect(isAlive(program.pid)).toBe(false);
+  });
+
+  test('a program that exits by itself leaves nothing behind', async () => {
+    const lines: string[] = [];
+    const program = await converse([agent, 'orphan'], (line) => lines.push(line));
+    expect(await program.exited).toMatchObject({ code: 0 });
+    expect(isAlive(JSON.parse(lines[0]!).childPid)).toBe(false);
   });
 
   test('stop ends the whole tree, also when onLine throws or the program ignores its closed input', async () => {

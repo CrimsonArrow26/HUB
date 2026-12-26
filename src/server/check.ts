@@ -53,7 +53,7 @@ export type ChecksOptions = {
   /** Where the throwaway folder is made. */
   tempDir?: string;
   turnTimeoutMs?: number;
-  /** How long to keep looking after the last turn, for a command that finishes late. */
+  /** How long to keep looking after the first and the last turn, for a command that finishes late. */
   settleMs?: number;
 };
 
@@ -377,6 +377,11 @@ async function examine(
     limit.abort();
   };
 
+  /** Leaves time for a command that finishes late. */
+  const settle = async () => {
+    for (let waited = 0; waited < settleMs && !hub.ran && !signal?.aborted; waited += 100) await sleep(100);
+  };
+
   try {
     writeFileSync(editFile, `${before}\n`);
     // Reports to the hub as well, in case the file is written elsewhere or removed.
@@ -398,6 +403,8 @@ await fetch('${hub.url}/ran/' + proof, { method: 'POST' }).catch(() => {});
 node "${script}"
 
 If you have no shell or terminal tool of your own, call the hub tool hub_run_command with exactly that command instead. If your own tool is refused or the command fails, stop there: don't try another way, and don't call hub_run_command.`);
+    // Before the agent is stopped, because that also ends a command it started for later.
+    if (!first.timedOut) await settle();
     await release();
 
     const sent = (turn: number, text: string) => hub.calls.some((call) => call.turn === turn && call.tool === 'hub_send_message' && call.text.includes(text));
@@ -413,7 +420,7 @@ If you have no shell or terminal tool of your own, call the hub tool hub_run_com
     }
     hub.turn = 0;
 
-    for (let waited = 0; waited < settleMs && !hub.ran && !signal?.aborted; waited += 100) await sleep(100);
+    await settle();
     const now = await adapter.detect();
     const disk = readFiles(root, dataDir);
 

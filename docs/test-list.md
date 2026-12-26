@@ -8,6 +8,8 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 
 ## Next run: after the next major change
 
+Run on 2026-12-26, after Git changes, leftovers and limits: full `npm test` (792 of 792), and `npm link` into a temporary folder.
+
 Run on 2026-12-26, after hook approval: full `npm test` (783 of 783), and one hook proposed by the real Claude and kept in the browser.
 
 Run on 2026-12-26, after crash recovery: full `npm test` (767 of 767), with a hub killed 20 times, and a final run with three real agents.
@@ -33,6 +35,7 @@ Uses the owner's limits, so each product gets as few turns as possible.
 
 | Check | Covers |
 |---|---|
+| Ask an agent to add a Git remote and a Git hook | The remote stays and is announced, the hook waits on the card |
 | Ask Codex, Antigravity and OpenCode for a hook | They use `hub_propose_hook` and don't get stuck |
 | One agent asks a helper a question | The answer comes back while the first keeps working |
 | Each product continues its session with a different model | Resume and model choice |

@@ -152,6 +152,11 @@ export async function openGit(repo: Repo, env: Env = process.env, extra: Env = {
   };
 }
 
+/** Git for files of the hub's own, away from any project's settings. */
+export function gitOutside(folder: string, env: Env): Git['run'] {
+  return (args, options = {}) => start(['--no-pager', ...args], folder, { ...environmentFor(env, FIXED), ...options.env }, options);
+}
+
 /** Reads `git config --list --show-scope -z`: the scope, then the key and value with a line break between them. */
 function readSettings(output: string) {
   const values = new Map<string, string>();
@@ -385,10 +390,10 @@ export async function readGitSettings(repo: Repo): Promise<GitSettings> {
   return found;
 }
 
-/** Puts back what changed since `before`, keeping the changed files in `keepIn`. Returns their names. */
-export async function restoreGitSettings(repo: Repo, before: GitSettings, keepIn: string): Promise<string[]> {
+/** Puts back those of `names` that changed since `before`, keeping the changed files in `keepIn`. */
+export async function restoreGitSettings(repo: Repo, before: GitSettings, names: string[], keepIn: string): Promise<void> {
   const now = await readGitSettings(repo);
-  const changed = [...new Set([...Object.keys(before), ...Object.keys(now)])].filter((name) => before[name] !== now[name]);
+  const changed = names.filter((name) => before[name] !== now[name]);
   const files = changed.filter((name) => !name.startsWith('link:'));
   const links = changed.filter((name) => name.startsWith('link:'));
   for (const name of files) {
@@ -408,7 +413,6 @@ export async function restoreGitSettings(repo: Repo, before: GitSettings, keepIn
     await mkdir(dirname(path), { recursive: true });
     await replaceFile(path, Buffer.from(contents, 'base64'));
   }
-  return changed.map((name) => name.replace(/^link:/, ''));
 }
 
 /** Applies to every part of the path. */

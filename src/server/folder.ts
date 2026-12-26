@@ -1,19 +1,20 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync } from 'node:fs';
 import { appendFile, copyFile, lstat, mkdir, readFile, rm, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { HubError, noteFiles, type Agent, type HookChange, type Note, type NoteFile, type Task } from '../shared/types.ts';
 import type { Env } from './adapters/process.ts';
 import {
-  findRepo, openGit, readGitSettings, readStatus, replaceFile, replaceIndex, restoreGitSettings, unfinishedOperation,
+  findRepo, gitOutside, openGit, readGitSettings, readStatus, replaceFile, replaceIndex, restoreGitSettings, unfinishedOperation,
   whyNeverCommitted, type Git, type GitSettings, type Repo,
 } from './git.ts';
+import { hideCredentials, sortGitChanges } from './git-changes.ts';
 import { createMessages } from './messages.ts';
 import { createNotes, noteEntry } from './notes.ts';
 import { checkText, createRooms, type Ctx } from './rooms.ts';
 import type { Waiting } from './router.ts';
 import { createTasks } from './tasks.ts';
-import { compareToolFiles, describeChange, isSame, isToolFile, keepCopy, putToolFiles, readToolFiles, type ToolFileChange, type ToolFiles } from './tool-files.ts';
+import { compareToolFiles, describeChange, isGitFile, isSame, isToolFile, keepCopy, putToolFiles, readToolFiles, type ToolFileChange, type ToolFiles } from './tool-files.ts';
 
 export type Turn = {
   /** Rises with every turn, across all rooms. */
@@ -490,7 +491,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
 
     const held = await holdHookChanges(git, row, turn, agent);
     if (held.length > 0) {
-      notices.push(`The hub took your changes to these files out of the folder, because they can start programs: ${listPaths(held)}. The user decides whether to keep them. Don't make them again.`);
+      notices.push(`The hub took your changes to these files out of the folder, because they can start programs or hide files: ${listPaths(held)}. The user decides whether to keep them. Don't make them again.`);
     }
     const { work, notes: noteChanges, leftOut } = await readChanges(git, row, base);
     const edited = await findNoteEdits(row);
@@ -559,9 +560,13 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
   }
 
   /** Records changes for the owner to decide, in one request for each turn. */
-  async function saveHeld(git: Git, row: Row, turn: TurnRow, agent: Agent, changes: ToolFileChange[]): Promise<void> {
+  async function saveHeld(git: Pick<Git, 'run'>, row: Row, turn: TurnRow, agent: Agent, changes: ToolFileChange[]): Promise<void> {
     const files: HeldFile[] = [];
-    for (const change of changes) files.push({ ...change, ...(await describeChange(git, change, copiesDir(row))) });
+    for (const change of changes) {
+      const { text, isWhole } = await describeChange(git, change, copiesDir(row));
+      // Git's settings can hold a password in an address.
+      files.push({ ...change, text: isGitFile(change.path) ? hideCredentials(text) : text, isWhole });
+    }
     // Saved first, so a crash can't lose the change. The same turn can be ended twice if saving it failed.
     db.tx(() => {
       const known = (selectHooks.all(row.roomId) as HookRow[]).find((entry) => entry.turn === turn.turn && entry.status === 'pending');
@@ -574,7 +579,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       insertHook.run(id, row.roomId, turn.agentId, turn.taskId, turn.turn, JSON.stringify(files), now());
       announceHook(id);
       const names = listPaths(changes.map(({ path }) => path));
-      tellOwner(row.roomId, `${agent.name} changed files that can start programs: ${names}. They are out of the project folder until you keep or discard the change.`, turn.taskId);
+      tellOwner(row.roomId, `${agent.name} changed files that need your approval: ${names}. They are out of the project folder until you keep or discard the change.`, turn.taskId);
     });
   }
 
@@ -645,17 +650,41 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
     await replaceFile(beforePath(row), JSON.stringify(before));
   }
 
-  /** Undoes changes an agent made to git's settings and hooks, which could run programs later or hide files. */
+  /**
+   * Changes to git's settings that do no harm stay, and everyone in the room is told. Hooks and other settings
+   * that can start programs or hide files wait for the owner, like the hooks of other tools.
+   */
   async function checkGitSettings(row: Row, turn: TurnRow, agent: Agent): Promise<string[]> {
     const before = await readBefore(row);
     if (!before) return [];
+    const settings = await readGitSettings(row);
+    const found = await sortGitChanges(before.settings, settings, env, stateDir(row.roomId));
+    // In a linked worktree these files are outside the project folder, so the hub couldn't put a kept one in place.
+    if (!hasOwnGitFolder(row)) found.undone.push(...found.held.splice(0));
     const kept = join(stateDir(row.roomId), 'kept', `turn-${turn.turn}`);
-    const names = await restoreGitSettings(row, before.settings, kept);
-    if (names.length === 0) return [];
-    const notice = `During ${agent.name}'s turn, these files in the project's .git folder changed: ${listPaths(names)}. They can start programs or hide files, so the hub put the old ones back. The changed ones are in ${kept}.`;
-    tellOwner(row.roomId, notice, turn.taskId);
-    return [notice];
+    const notices: string[] = [];
+    if (found.held.length > 0) {
+      const copy = async (contents: string | undefined) => (contents === undefined ? null : keepCopy(copiesDir(row), Buffer.from(contents, 'base64')));
+      const changes: ToolFileChange[] = [];
+      for (const name of found.held) changes.push({ path: `.git/${name}`, before: await copy(before.settings[name]), after: await copy(settings[name]) });
+      await saveHeld({ run: gitOutside(stateDir(row.roomId), env) }, row, turn, agent, changes);
+    }
+    await restoreGitSettings(row, before.settings, [...found.held, ...found.undone], kept);
+    if (found.undone.length > 0) {
+      const names = listPaths(found.undone.map((name) => name.replace(/^link:/, '')));
+      const notice = `During ${agent.name}'s turn, these files in the project's .git folder changed: ${names}. The hub put the old ones back, because it can't show you what they would do. The changed ones are in ${kept}.`;
+      tellOwner(row.roomId, notice, turn.taskId);
+      notices.push(notice);
+    }
+    if (found.open.length > 0) {
+      // Saved first, so that a turn that is ended twice tells it only once.
+      await replaceFile(beforePath(row), JSON.stringify({ ...before, settings: await readGitSettings(row) } satisfies Before));
+      messages.send({ roomId: row.roomId, from: 'hub', to: 'all', text: `${agent.name} changed this project's git settings: ${found.open.join('; ')}.`, taskId: turn.taskId });
+    }
+    return notices;
   }
+
+  const hasOwnGitFolder = ({ root, gitDir, commonDir }: Row) => gitDir === commonDir && relative(join(root, '.git'), gitDir) === '';
 
   /** Notes files that hold something other than what was there before plus the hub's own entries. */
   async function findNoteEdits(row: Row): Promise<NoteFile[]> {
@@ -1011,14 +1040,18 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       checkText('Content', content, 64);
       const parts = path.replaceAll('\\', '/').split('/');
       // Windows drops dots and spaces at the end of a name, so it would be another file than the owner sees.
-      const isPlain = parts.every((part) => part && !/[<>:"|?*\x00-\x1f]|[. ]$/.test(part) && part.toLowerCase() !== '.git');
+      const isGitHook = parts.length === 3 && isGitFile(parts.join('/')) && parts[1] === 'hooks';
+      const isPlain = parts.every((part, i) => part && !/[<>:"|?*\x00-\x1f]|[. ]$/.test(part) && (part.toLowerCase() !== '.git' || (isGitHook && i === 0)));
       if (!isPlain) throw new HubError('invalid', 'Give a path from the project folder, such as ".claude/settings.json".');
       const row = getOpen(getActive(turn).roomId);
-      const full = row.prefix + parts.join('/');
-      if (!isToolFile(full)) throw new HubError('invalid', `"${path}" doesn't start programs in a tool the hub knows, so write it yourself.`);
+      const full = (isGitHook ? '' : row.prefix) + parts.join('/');
+      if (isGitHook && !hasOwnGitFolder(row)) throw new HubError('invalid', 'This project is a linked worktree, so its git hooks are outside the project folder. Ask the user to add the hook.');
+      if (!isGitHook && !isToolFile(full)) throw new HubError('invalid', `"${path}" doesn't start programs in a tool the hub knows, so write it yourself.`);
       await locked(row.rootKey, async () => {
         const holder = getActive(turn);
-        const before = (await readBefore(row))?.tools?.[full] ?? null;
+        const found = await readBefore(row);
+        const gitHook = isGitHook ? found?.settings[`hooks/${parts[2]}`] : undefined;
+        const before = gitHook !== undefined ? await keepCopy(copiesDir(row), Buffer.from(gitHook, 'base64')) : (found?.tools?.[full] ?? null);
         const after = await keepCopy(copiesDir(row), Buffer.from(content));
         if (isSame(before, after)) throw new HubError('conflict', `"${path}" already has this content.`);
         await saveHeld(await openGit(row, env), row, holder, rooms.agent(holder.agentId), [{ path: full, before, after }]);

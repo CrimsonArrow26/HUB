@@ -14,6 +14,7 @@ const HELP = `Agent Hub: a room where coding agents from different products work
   hub stop [--force]        Stop the hub. It refuses while agents or commands run, unless forced
   hub mcp --session <file>  Local MCP server for a session you connect
   hub agent help            The hub's tools as commands, for agents that can't use MCP
+  hub setup                 Make "hub" work in every folder. It asks first
   hub help                  Show this text
 
 "hub" needs a terminal it can draw in.`;
@@ -28,6 +29,7 @@ async function main(args: string[]): Promise<number> {
     await runBridge(readSession(values.session));
     return 0;
   }
+  if (name === 'setup') return (await import('./setup.ts')).setUpHere();
   if (name === 'help' || name === '--help' || name === '-h') return say(HELP);
 
   const { values, positionals } = parseArgs({

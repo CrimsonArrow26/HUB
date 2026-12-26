@@ -31,8 +31,8 @@ function HookCard({ ids, api, change, name }: { ids: string; api: Api; change: H
   };
   return (
     <article className="approval">
-      <h2>{name} changed files that can start programs</h2>
-      <p className="quiet prose">Tools you open in this project may run these without asking. They are out of the folder until you decide.</p>
+      <h2>{name} changed files that need your approval</h2>
+      <p className="quiet prose">These can start programs without asking, in git or in tools you open in this project, or hide files from git. They are out of the folder until you decide.</p>
       {change.files.map(({ path, kind, text }) => (
         <div key={path} className="hook-file">
           <h3 className="path">{exactText(path)} <span className="quiet">{kinds[kind]}</span></h3>

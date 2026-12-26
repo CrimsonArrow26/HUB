@@ -42,7 +42,8 @@ test('leftover programs are stopped only if PID and start time both match', asyn
   expect(rows()).toEqual([]);
 });
 
-test('an agent behind a .cmd file is stopped after its hub was killed, and a stranger with the same parent number is not', async () => {
+// Without Windows' own way to tie programs together, the record has to do.
+test.each(['--no-experimental-ffi', '--experimental-ffi'])('an agent behind a .cmd file is stopped after its hub was killed, and a stranger with the same parent number is not (%s)', async (flag) => {
   const dir = tempDir();
   const pidFile = join(dir, 'pid.txt');
   writeFileSync(join(dir, 'agent.mjs'), `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setTimeout(() => {}, 60000);`);
@@ -55,7 +56,7 @@ test('an agent behind a .cmd file is stopped after its hub was killed, and a str
     await trackProcesses(openDb(${JSON.stringify(join(dir, 'hub.db'))}));
     await openProcess({ file: ${JSON.stringify(join(dir, 'agent.cmd'))}, args: [], cwd: ${JSON.stringify(dir)}, env: process.env, onLine() {} });
   `);
-  const hub = spawn(process.execPath, [join(dir, 'hub.ts')], { windowsHide: true });
+  const hub = spawn(process.execPath, [flag, join(dir, 'hub.ts')], { windowsHide: true });
   const pid = await vi.waitFor(() => Number(readFileSync(pidFile, 'utf8')) || expect.fail('Not started'), WAIT);
   onTestFinished(() => void (isAlive(pid) && process.kill(pid)));
   const db = tempDb(dir);
@@ -64,6 +65,7 @@ test('an agent behind a .cmd file is stopped after its hub was killed, and a str
   const gone = new Promise((done) => hub.once('exit', done));
   hub.kill('SIGKILL');
   await gone;
+  if (flag === '--experimental-ffi') return vi.waitFor(() => expect(isAlive(pid)).toBe(false), WAIT);
   expect(isAlive(pid)).toBe(true);
 
   const kept = record();

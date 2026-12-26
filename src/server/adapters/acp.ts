@@ -18,7 +18,7 @@ import {
 } from '@agentclientprotocol/sdk';
 import { detect, type AgentDefinition } from '../definitions.ts';
 import { cleanEnv, MAX_LINE_LENGTH, openProcess, redact, type Env, type OpenProcess } from './process.ts';
-import type { AgentAdapter, PermissionRequest, TurnFailureKind, TurnInput, TurnResult } from './types.ts';
+import type { AgentAdapter, PermissionRequest, TurnFailureKind, TurnInput, TurnResult, Usage } from './types.ts';
 
 export type AcpOptions = {
   definition: AgentDefinition;
@@ -47,6 +47,11 @@ export type AcpAdapter = AgentAdapter & {
 export const ACP_IDLE_MS = 10 * 60_000;
 const STEP_TIMEOUT_MS = 60_000;
 const CANCEL_GRACE_MS = 5_000;
+/** Account limits. Experimental in the protocol, so the package's stable part has no names for them. */
+const QUOTA_STATUS = 'quota/status';
+const QUOTA_UPDATE = 'quota/status_update';
+const QUOTA_TIMEOUT_MS = 5_000;
+const QUOTA_EXCEEDED = -32003;
 /** Lines that aren't protocol messages, such as a stray log. More than this and the agent isn't speaking ACP. */
 const MAX_JUNK_LINES = 100;
 /** Messages received but not yet handled, in characters. */
@@ -102,6 +107,8 @@ type Connection = {
   sessionId?: string;
   options: SessionConfigOption[];
   usage?: { used: number; size: number; cost?: string };
+  /** The account's limits as last reported. */
+  limits?: Usage['limits'];
   work?: Work;
 };
 
@@ -170,6 +177,7 @@ export function createAcpAdapter(options: AcpOptions): AcpAdapter {
     const stream = createStream({
       write: (text) => connection.process.write(text),
       onUpdate: (sessionId, update) => receiveUpdate(connection, sessionId, update),
+      onQuota: (quota) => void (connection.limits = readQuota(quota, connection.secrets)),
       fail: (problem) => fail(`${name} ${problem}`),
     });
 
@@ -235,11 +243,25 @@ export function createAcpAdapter(options: AcpOptions): AcpAdapter {
     }
   }
 
+  /** Asks for the account's limits, if the agent can report them. A failure leaves what it reported before. */
+  async function askQuota(connection: Connection): Promise<void> {
+    const { quota } = record(connection.info.agentCapabilities);
+    if (!quota || connection.isBroken) return;
+    try {
+      const signal = AbortSignal.timeout(QUOTA_TIMEOUT_MS);
+      const answer = await step(connection, signal, 'reporting its limits', () => connection.rpc.agent.request(QUOTA_STATUS, {}));
+      connection.limits = readQuota(answer, connection.secrets);
+    } catch {
+      // Limits are extra. The turn's own result says whether the agent works.
+    }
+  }
+
   function explain(connection: Connection, error: unknown): TurnError {
     if (error instanceof TurnError) return error;
     const clean = (text: string) => shorten(redact(text, connection.secrets), MAX_ERROR);
     if (error instanceof RequestError) {
       if (error.code === AUTH_REQUIRED) return new TurnError(clean(signInSteps(connection.info)), 'signed_out');
+      if (error.code === QUOTA_EXCEEDED) return new TurnError(clean(`${name} has used up a limit of its account: ${error.message}`), 'quota', false);
       const details = string(record(error.data).details);
       return new TurnError(clean(`${name} reported an error: ${error.message}${details ? ` (${details})` : ''}`), 'other', false);
     }
@@ -371,9 +393,10 @@ export function createAcpAdapter(options: AcpOptions): AcpAdapter {
       connection.work = undefined;
       await Promise.allSettled(current.files);
       flushText(connection, current, true);
-      if (connection.usage) {
-        const { used, size, cost } = connection.usage;
-        turn.onEvent({ type: 'usage', usage: { limits: [], contextUsed: used, contextSize: size, ...(cost ? { cost } : {}) } });
+      await askQuota(connection);
+      const { usage, limits = [] } = connection;
+      if (usage || limits.length > 0) {
+        turn.onEvent({ type: 'usage', usage: { limits, ...(usage && { contextUsed: usage.used, contextSize: usage.size, ...(usage.cost && { cost: usage.cost }) }) } });
       }
     }
   }
@@ -426,6 +449,16 @@ export function createAcpAdapter(options: AcpOptions): AcpAdapter {
 
   return {
     detect: () => detect(definition, env),
+
+    /** Only from an agent that is running now, because starting one for this would take a while. */
+    async usage() {
+      for (const { connection } of agents.values()) {
+        if (!connection?.info || connection.work) continue;
+        await askQuota(connection);
+        if (connection.limits?.length) return { limits: connection.limits };
+      }
+      return null;
+    },
 
     async runTurn(turn) {
       if (closed) return { ok: false, sessionId: turn.sessionId, error: 'The hub is closing.', kind: 'other' };
@@ -551,9 +584,37 @@ function flushText({ secrets }: Connection, work: Work, whole: boolean): void {
 }
 
 /** Turns lines into protocol messages. The SDK's own reader logs what it can't read, and that text comes from the agent. */
-function createStream({ write, onUpdate, fail }: {
+/**
+ * An agent's report of its account, as limits. The protocol calls this experimental, so nothing about its shape
+ * is taken for granted. Meters without a figure are left out: the hub never estimates.
+ */
+function readQuota(quota: unknown, secrets: string[]): Usage['limits'] {
+  const list = (value: unknown) => (Array.isArray(value) ? value.slice(0, 20).map(record) : []);
+  const pools = list(record(quota).pools);
+  // A comma marks a limit that doesn't stop the whole account.
+  const words = (value: unknown) => shorten(redact(string(value), secrets), 40).replaceAll(',', '');
+  return pools.flatMap((pool) => {
+    const label = (meter: string) => (pools.length > 1 ? `${meter || 'Limit'}, ${words(pool.label) || words(pool.poolId)}` : meter || words(pool.label) || 'Limit');
+    const limits = list(pool.meters).flatMap((meter) => {
+      const { usedPercent, used, limit, remaining, status } = meter;
+      const isShare = isCount(limit) && limit > 0;
+      const percent = isCount(usedPercent) ? usedPercent
+        : isShare && isCount(used) ? (used / limit) * 100
+        : isShare && isCount(remaining) ? (1 - remaining / limit) * 100
+        : status === 'exceeded' ? 100 : null;
+      if (percent === null) return [];
+      const resetsAt = Date.parse(string(meter.resetsAt));
+      return [{ label: label(words(meter.label) || words(meter.meterId)), usedPercent: percent, resetsAt: Number.isNaN(resetsAt) ? null : resetsAt }];
+    });
+    const isMissing = pool.state === 'exhausted' && !limits.some(({ usedPercent }) => usedPercent >= 100);
+    return isMissing ? [...limits, { label: label('Allowance'), usedPercent: 100, resetsAt: null }] : limits;
+  });
+}
+
+function createStream({ write, onUpdate, onQuota, fail }: {
   write(text: string): void;
   onUpdate(sessionId: string, update: SessionUpdate): void;
+  onQuota(quota: unknown): void;
   fail(problem: string): void;
 }) {
   const asked = new Set<unknown>();
@@ -585,6 +646,7 @@ function createStream({ write, onUpdate, fail }: {
       if (typeof sessionId === 'string') onUpdate(sessionId, record(update) as SessionUpdate);
       return;
     }
+    if (message.method === QUOTA_UPDATE) return onQuota(message.params);
     size = line.length;
     try {
       messages.enqueue(message as AnyMessage);

@@ -56,7 +56,7 @@ function wrapped(text: string, width: number): string[] {
 }
 
 /** For both kinds of tool: the owner's own, and those the hub starts. */
-const ABOUT_HOOKS = 'These files can start programs in tools you open in this project, without asking. They are out of the folder until you decide.';
+const ABOUT_HOOKS = 'These can start programs without asking, in git or in tools you open in this project, or hide files from git. They are out of the folder until you decide.';
 
 export function Approval({ request, name, more, hasText, columns, rows, onAnswer }: Props) {
   const parts = approvalParts(request, columns, rows);
@@ -81,7 +81,7 @@ export function Approval({ request, name, more, hasText, columns, rows, onAnswer
   }, { isActive: !hasText });
 
   return h(Box, { flexDirection: 'column', width: columns, borderStyle: 'single', borderColor: 'yellow', paddingX: 1 },
-    h(Text, { bold: true }, isHook ? `${name} changed files that can start programs:` : request.command ? `${name} wants to run:` : `${name} asks for permission:`),
+    h(Text, { bold: true }, isHook ? `${name} changed files that need your approval:` : request.command ? `${name} wants to run:` : `${name} asks for permission:`),
     ...parts[part]!.map(({ text, isDim }, index) => h(Text, { key: index, dimColor: isDim }, text || ' ')),
     parts.length > 1 ? h(Text, { color: 'yellow' }, `Part ${part + 1} of ${parts.length}.${isLast ? '' : ' Read all of it before you allow it.'}`) : null,
     h(Text, null, hasText ? 'Send or clear your text to answer.' : !isLast ? `m Next part   n ${isHook ? 'Discard' : 'Deny'}   /deny <reason>` : isHook ? `${canAllow ? 'y Keep change   ' : ''}n Discard   /deny <reason>` : `y Run once   n Deny${canAlways ? '   a Always allow this exact command' : ''}   /deny <reason>`),

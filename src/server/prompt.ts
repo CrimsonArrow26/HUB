@@ -37,7 +37,7 @@ export function buildPrompt(input: PromptInput): Prompt {
   const { agent, room, task, canEdit, isReminder = false } = input;
   const { list, through, left } = showMessages(input);
   const folder = canEdit
-    ? 'You have the project folder for this turn, so you can change files. Never change anything in .git or .hub.'
+    ? 'You have the project folder for this turn, so you can change files. Never edit files in .git or .hub yourself. If the task needs a git setting such as a remote, use "git config" or "git remote"; the hub tells the others.'
     : "You don't have the project folder in this turn, so you can only read. Another agent may be changing files right now.";
   const parts = [
     `You are ${agent.name} (${agent.roles.join(', ')}) in the Agent Hub room "${oneLine(room.name)}". You work with other coding agents on one project for the user. The hub started this turn and is reachable through your hub_ tools.`,

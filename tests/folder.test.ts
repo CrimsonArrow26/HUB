@@ -385,7 +385,7 @@ describe.concurrent('saving', () => {
     expect(['src/env.ts', 'a/token.ts', 'console.log', 'docs/keys.md'].map(whyNeverCommitted)).toEqual(Array(4).fill(undefined));
   });
 
-  test('nothing in the project starts a program, and changed git settings are put back', async (t) => {
+  test('nothing in the project starts a program, and changed git settings wait for the owner', async (t) => {
     const s = setup(t);
     const ran = join(s.dir, 'ran.txt');
     const command = `echo x >> '${ran.replaceAll('\\', '/')}'`;
@@ -418,11 +418,12 @@ describe.concurrent('saving', () => {
       '.gitattributes': '* diff=x\na.txt filter=x=y\n', 'a.txt': 'changed\n', 'new.txt': 'x\n',
     });
     rmSync(ran, { force: true });
-    const { commit, notices } = await s.folder.end(turn, 'Work');
+    const { commit, notices, held } = await s.folder.end(turn, 'Work');
     expect(await s.files(commit!)).toEqual(['.gitattributes', 'a.txt', 'new.txt']);
     expect((await s.folder.diff(s.task)).text).toContain('+changed');
     expect(existsSync(ran)).toBe(false);
     expect(notices).toEqual([expect.stringContaining('hooks/pre-push')]);
+    expect(held).toEqual(expect.arrayContaining(['.git/config', '.git/hooks/pre-push', '.git/info/attributes', '.git/info/exclude']));
     expect(s.messages && s.ctx.events.after(s.room, 0, 999).some((event) => JSON.stringify(event.data).includes('hooks/pre-push'))).toBe(true);
     expect(readFileSync(join(s.project, '.git', 'config'), 'utf8')).toBe(config);
     expect(readFileSync(join(s.project, '.git', 'info', 'exclude'), 'utf8')).toBe(exclude);

@@ -35,7 +35,7 @@ All agents work in the project folder itself, on a branch called `hub/<room>`. O
 - If a lease runs out, the hub stops the agent first, then commits what is there as "Unfinished work by <agent>". Nothing is lost and the next agent starts clean.
 - Before a turn starts, the hub checks that nothing changed since the last one ended. If something did, the room pauses and asks you whether to keep it. Changes made by you or an open session *during* a turn can't be told apart from the agent's.
 - Starting a room needs a clean checkout. The hub never stashes or discards your work.
-- An agent's own commits become one hub commit with the same files. Changes to Git settings or hooks during a turn are put back, the changed files are kept in the hub's data folder, and you are told.
+- An agent's own commits become one hub commit with the same files. Changes to Git settings that only name remotes, branches or people stay, and the hub tells everyone in the room. Git hooks and settings that can start programs or hide files wait for you on the same card as other hooks. If one file has both kinds, you decide about the whole file. What the hub can't show you is put back: linked folders inside `.git`, grafts, alternates and a settings file Git can't read.
 - Changes to files that can start programs, such as hooks and settings in `.claude`, `.codex`, `.agents` or `.vscode`, are taken out at the end of the turn, also where Git ignores them. Agents can also propose one with `hub_propose_hook`, which writes nothing; Claude needs this, because it refuses to change its own settings without asking. You see the exact change. If you keep it, the hub puts it in place when the folder is free and commits it in the agent's name. If a file changed in the meantime, it isn't put in place and you are told.
 - Never committed: `.env*`, key and credential files, `.npmrc`, files holding a hub token, and files reached through links.
 - A project in a subfolder of a repository works if that repository has committed files there. The branch and commits then cover the whole repository.
@@ -95,7 +95,7 @@ Limits belong to an account, so agents from the same product share one figure.
 | Claude | `rate_limit_event` in its output: 5-hour and 7-day use, with reset times | Seen in real output |
 | Codex | `rate_limits` in its session records, or its app server between turns: 5-hour and weekly use, with reset times | Both seen in real output |
 | Antigravity | `agy usage --json`: weekly and 5-hour remaining | Run on version 1.6.4 |
-| ACP agents | The protocol covers context size and session cost, not account limits. Shown if the agent sends them | From its documentation |
+| ACP agents | Context size and session cost, and account limits through `quota/status`, an experimental part of the protocol. Only from agents that offer it | Limits: with a fake agent. OpenCode 2.6.7 doesn't offer them, so it shows "Not reported" |
 | Others | "Not reported" | |
 
 - Each figure shows its age. The hub never estimates a missing one.

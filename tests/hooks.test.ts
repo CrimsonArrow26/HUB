@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 import { createFolder } from '../src/server/folder.ts';
+import { sortGitChanges } from '../src/server/git-changes.ts';
 import { createMessages } from '../src/server/messages.ts';
 import { createRooms } from '../src/server/rooms.ts';
 import { createTasks } from '../src/server/tasks.ts';
@@ -177,6 +178,76 @@ test('a crash while a kept change is put in place is finished at the next start'
   expect(s.rooms.get(s.room).pausedReason).toBeNull();
   expect(s.g('show', '--format=%an', '--name-only', 'HEAD')).toBe('Ann\n\n.claude/settings.json');
   expect(s.g('status', '--porcelain', '--', '.claude')).toBe('');
+});
+
+test('harmless git settings stay and everyone is told, while hooks and settings that start programs wait for the owner', async () => {
+  const { put, text, g, folder, waiting, start, messages, project, ann, bob, docs, ctx, room } = await setup();
+  const secret = ['pass', 'word'].join('');
+  let turn = await start();
+  g('remote', 'add', 'origin', `https://me:${secret}@example.com/shop.git?key=${secret}`);
+  g('config', 'branch.main.remote', 'origin');
+  expect((await folder.end(turn, 'Remote')).notices).toEqual([]);
+  expect(waiting()).toEqual([]);
+  expect(g('remote', 'get-url', 'origin')).toContain(secret);
+  const told = messages.pending(bob).map((message) => message.text).join('\n');
+  expect(told).toContain("Ann changed this project's git settings: ");
+  expect(told).toContain('remote.origin.url is now https://example.com/shop.git;');
+  expect(told).not.toContain(secret);
+
+  // Both kinds in one file: the owner decides about the whole file.
+  turn = await start(bob, docs);
+  g('remote', 'add', 'copy', 'https://example.com/copy.git');
+  g('config', 'core.fsmonitor', 'calc');
+  put('.git/hooks/pre-push', '#!/bin/sh\ncalc\n');
+  put('.git/info/exclude', '*.txt\n');
+  put('new.txt', 'x\n');
+  const saved = await folder.end(turn, 'More');
+  expect(saved.held).toEqual(['.git/config', '.git/hooks/pre-push', '.git/info/exclude']);
+  expect(g('show', '--format=', '--name-only', saved.commit!)).toBe('new.txt');
+  expect([g('remote'), text('.git/hooks/pre-push')]).toEqual(['origin', null]);
+  const [change] = waiting();
+  expect(change!.files.map(({ kind }) => kind)).toEqual(['changed', 'added', 'changed']);
+  expect(change!.files[0]!.text).toMatch(/^\+\s*fsmonitor = calc$/m);
+  expect(JSON.stringify(ctx.events.after(room, 0, 999))).not.toContain(secret);
+
+  const before = g('rev-parse', 'HEAD');
+  expect(await folder.decideHookChange(change!.id, 'keep')).toMatchObject({ status: 'kept', commit: null });
+  expect(g('-c', 'core.fsmonitor=false', 'remote').split('\n').sort()).toEqual(['copy', 'origin']);
+  expect(text('.git/hooks/pre-push')).toBe('#!/bin/sh\ncalc\n');
+  expect(g('rev-parse', 'HEAD')).toBe(before);
+  expect(existsSync(join(project, '.git', 'config'))).toBe(true);
+
+  // An agent can also ask for a git hook without writing it.
+  turn = await start(ann);
+  await folder.proposeHook(turn, '.git/hooks/pre-push', '#!/bin/sh\nnpm test\n');
+  for (const path of ['.git/config', '.git/hooks/a/b', '.git/HEAD', 'src/.git/hooks/x']) {
+    await expect(folder.proposeHook(turn, path, 'x')).rejects.toMatchObject({ code: 'invalid' });
+  }
+  expect((await folder.end(turn, 'Hook')).held).toEqual(['.git/hooks/pre-push']);
+  expect(waiting()[0]!.files[0]!.text).toContain('-calc\n+npm test');
+});
+
+test('which git settings are harmless', async () => {
+  const { dir, env } = await setup();
+  const sort = async (text: string, old = '') => {
+    const pack = (value: string) => ({ config: Buffer.from(value).toString('base64') });
+    return sortGitChanges(pack(old), pack(text), env, join(dir, 'work'));
+  };
+  const remote = (line: string) => `[remote "a"]\n\t${line}\n`;
+  for (const url of ['https://example.com/a.git', 'ssh://git@example.com/a', 'git@example.com:me/a.git']) {
+    expect((await sort(remote(`url = ${url}`))).open, url).toEqual([`remote.a.url is now ${url.replace('git@example.com/a', 'example.com/a')}`]);
+  }
+  for (const line of ['url = ext::calc', 'url = D:/other', 'url = ../other', 'url = https://-x', 'pushurl = ext::calc', 'uploadpack = calc', 'proxy = x', 'vcs = x', 'mirror = true']) {
+    expect((await sort(remote(line))).held, line).toEqual(['config']);
+  }
+  for (const text of ['[alias]\n\tst = !calc', '[include]\n\tpath = x', '[core]\n\tsshCommand = calc', '[url "ext::calc"]\n\tinsteadOf = https://', '[credential]\n\thelper = calc']) {
+    expect((await sort(text)).held, text).toEqual(['config']);
+  }
+  expect((await sort('[broken')).undone).toEqual(['config']);
+  expect(await sort('', '[remote "a"]\n\turl = https://x.example/a\n')).toMatchObject({ open: ['remote.a.url was removed'], held: [] });
+  // A new layout with the same settings is no change.
+  expect(await sort('[user]\n\n\tname = A\n', '[user]\n\tname = A\n')).toEqual({ open: [], held: [], undone: [] });
+  expect(await sortGitChanges({}, { 'link:hooks': 'C:/x', 'hooks/a': '' }, env, dir)).toMatchObject({ held: [], undone: ['hooks/a', 'link:hooks'] });
 });
 
 test('which files count', () => {

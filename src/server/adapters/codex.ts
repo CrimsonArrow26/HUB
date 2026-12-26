@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { holdInJob } from './job.ts';
 import { cleanEnv, noteChild, runProcess, stopTree, type Env, type ProcessResult } from './process.ts';
 import type { AgentAdapter, TurnFailureKind, TurnInput, TurnResult, Usage } from './types.ts';
 
@@ -441,6 +442,7 @@ function windowLabel(minutes: unknown): string {
 async function askForUsage(path: string, env: Record<string, string>): Promise<Usage | null> {
   const from = Date.now();
   const child = spawn(path, ['app-server', ...DISABLED_FEATURES], { cwd: tmpdir(), env, windowsHide: true });
+  const job = child.pid === undefined ? null : holdInJob(child.pid);
   noteChild(child, from);
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()).once('error', () => resolve()));
   await new Promise((started, failed) => child.once('spawn', started).once('error', failed));
@@ -453,6 +455,7 @@ async function askForUsage(path: string, env: Record<string, string>): Promise<U
     child.stdout.resume();
     await Promise.race([exited, sleep(EXIT_GRACE_MS)]);
     if (child.exitCode === null && child.signalCode === null) await stopTree(child.pid!);
+    await job?.end(0);
   }
 }
 

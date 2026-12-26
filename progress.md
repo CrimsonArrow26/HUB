@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 11:55 - Git changes, leftover programs, account limits, setup
+- **Asked:** tell the other agents about Git changes instead of undoing them; fix leftover programs and missing limits of ACP agents; a way, with approval, to run `hub` from anywhere
+- **Changed:** `git-changes.ts`, `adapters/job.ts` and `cli/setup.ts` (new); `folder.ts`, `git.ts`, `tool-files.ts`, `process.ts`, `codex.ts`, `acp.ts`, `check.ts`, texts, tests and docs. Report: `reports/22-git-changes-leftovers-limits.md`
+- **Checked:** build passes; full tests 791 of 792, then 792 of 792; `npm link` into a temporary folder
+- **Problems:** the agent check missed commands started for later, fixed. OpenCode 2.6.7 doesn't report account limits
+- **Next:** the owner runs `npm run setup`; a live turn that adds a remote and a Git hook
+
 ## 2026-12-26 11:40 - Approval for hooks
 - **Asked:** a hook requested from the hub should need the owner's approval
 - **Changed:** `src/server/tool-files.ts` (new) finds files that can start programs; `folder.ts` takes changes to them out at the end of a turn and puts kept ones in place; new table `hook_changes`, tool `hub_propose_hook`, API, cards in both interfaces, tests and docs. Report: `reports/21-hook-approval.md`

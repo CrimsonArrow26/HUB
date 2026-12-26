@@ -31,6 +31,9 @@ function toolPart(parts: string[]): number {
   return parts.findIndex((part, i) => TOOL_FOLDER.test(part) || (i === parts.length - 1 && TOOL_FILE.test(part)));
 }
 
+/** Changes to these are held for the owner too. They are never committed, so they are only read when named. */
+export const isGitFile = (path: string): boolean => /^\.git\/(config(\.worktree)?|info\/(exclude|attributes)|hooks\/.+)$/.test(path);
+
 export function isToolFile(path: string): boolean {
   return toolPart(path.split('/').filter(Boolean)) >= 0 && !HARMLESS.test(path) && !WORKTREES.test(path);
 }
@@ -74,7 +77,7 @@ export async function readToolFiles(git: Git, root: string, index: RunOptions, c
         if (i > from) found[place] = { link: await readlink(join(root, place)) };
         break;
       }
-      if (i < parts.length || !info.isFile() || !isToolFile(path)) continue;
+      if (i < parts.length || !info.isFile() || !(isToolFile(path) || isGitFile(path))) continue;
       found[path] = await keepCopy(copies, await readFile(join(root, path)));
     }
   }
@@ -143,7 +146,7 @@ export async function putToolFiles(root: string, changes: ToolFileChange[], copi
 const MAX_SHOWN = 100_000;
 
 /** The change as the owner reads it. `isWhole` is false if it can't show everything. */
-export async function describeChange(git: Git, { before, after }: ToolFileChange, copies: string): Promise<{ text: string; isWhole: boolean }> {
+export async function describeChange(git: Pick<Git, 'run'>, { before, after }: ToolFileChange, copies: string): Promise<{ text: string; isWhole: boolean }> {
   if (after && 'link' in after) return { text: `Becomes a link to ${after.link}`, isWhole: false };
   if (before && 'link' in before) return { text: `Was a link to ${before.link}`, isWhole: false };
   const empty = join(copies, 'empty');

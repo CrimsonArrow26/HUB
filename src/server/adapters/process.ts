@@ -1,6 +1,7 @@
 import { execFile, spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { lstatSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
+import { holdInJob, type Job } from './job.ts';
 
 export type Env = Record<string, string | undefined>;
 
@@ -35,19 +36,22 @@ export const MAX_LINE_LENGTH = 10 * 1024 * 1024;
 const MAX_STDERR_BYTES = 8 * 1024;
 /** How long a child of a finished program may keep the output open. The program's own output arrives at once. */
 const PIPE_GRACE_MS = 500;
+/** How long programs may go on after the one that started them has finished, such as an update being installed. */
+const LEFTOVER_GRACE_MS = 2000;
 /** Longer timers fire immediately. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 const TASKKILL_TIMEOUT_MS = 10_000;
 
-/** Runs a program without a shell or window. Settles only after it has gone. */
+/** Runs a program without a shell or window. Settles only after it and everything it started have gone. */
 export async function runProcess(options: ProcessOptions): Promise<ProcessResult> {
   const { cwd, env, stdin = '', timeoutMs, signal } = options;
   const secrets = (options.secrets ?? []).filter(Boolean).sort((a, b) => b.length - a.length);
   if (signal?.aborted) return { code: null, stderrTail: '', timedOut: false, aborted: true };
 
   let child: ChildProcessWithoutNullStreams;
+  let job: Job | null;
   try {
-    child = await start(options.file, options.args, cwd, env);
+    ({ child, job } = await start(options.file, options.args, cwd, env));
   } catch (error) {
     // A new error, because the old one's stack would repeat the unredacted message.
     throw new Error(redact(error instanceof Error ? error.message : String(error), secrets));
@@ -104,6 +108,7 @@ export async function runProcess(options: ProcessOptions): Promise<ProcessResult
     if (finished) return;
     finished = true;
     await stopping;
+    await endLeftovers(options.file, job, stopReason ? 0 : LEFTOVER_GRACE_MS);
     for (const stream of child.stdio) stream?.destroy();
     lines.end();
     if (failure) reject(failure);
@@ -122,12 +127,11 @@ export type OpenProcess = {
   /** Sends text to the program's input. Does nothing once the input is closed. */
   write(text: string): void;
   /**
-   * Closes the input, gives the program `graceMs` to finish by itself, then ends it with everything it
-   * started. Without a grace period nothing it started is left behind; a program that exits by itself
-   * can leave children that the hub can't find. Settles once the program has gone.
+   * Closes the input, gives the program `graceMs` to finish by itself, then ends it. Settles once it and
+   * everything it started have gone.
    */
   stop(graceMs?: number): Promise<void>;
-  /** Settles once the program has gone, for whatever reason. `failure` is what `onLine` threw. */
+  /** Settles once the program and everything it started have gone, for whatever reason. `failure` is what `onLine` threw. */
   exited: Promise<{ code: number | null; stderrTail: string; failure?: unknown }>;
 };
 
@@ -135,8 +139,9 @@ export type OpenProcess = {
 export async function openProcess(options: OpenProcessOptions): Promise<OpenProcess> {
   const secrets = (options.secrets ?? []).filter(Boolean).sort((a, b) => b.length - a.length);
   let child: ChildProcessWithoutNullStreams;
+  let job: Job | null;
   try {
-    child = await start(options.file, options.args, options.cwd, options.env);
+    ({ child, job } = await start(options.file, options.args, options.cwd, options.env));
   } catch (error) {
     throw new Error(redact(error instanceof Error ? error.message : String(error), secrets));
   }
@@ -178,9 +183,10 @@ export async function openProcess(options: OpenProcessOptions): Promise<OpenProc
   }
 
   let finished = false;
-  function finish(): void {
+  async function finish(): Promise<void> {
     if (finished) return;
     finished = true;
+    await endLeftovers(options.file, job, stopping ? 0 : LEFTOVER_GRACE_MS);
     for (const stream of child.stdio) stream?.destroy();
     lines.end();
     settle({ code: child.exitCode, stderrTail: stderr.text(), failure });
@@ -189,7 +195,7 @@ export async function openProcess(options: OpenProcessOptions): Promise<OpenProc
     const grace = setTimeout(finish, PIPE_GRACE_MS);
     child.once('close', () => {
       clearTimeout(grace);
-      finish();
+      void finish();
     });
   });
 
@@ -201,6 +207,11 @@ export async function openProcess(options: OpenProcessOptions): Promise<OpenProc
     stop,
     exited,
   };
+}
+
+async function endLeftovers(file: string, job: Job | null, graceMs: number): Promise<void> {
+  const count = await job?.end(graceMs);
+  if (count && graceMs > 0) console.error(`${basename(file)} left ${count} running ${count === 1 ? 'program' : 'programs'} behind, which the hub ended.`);
 }
 
 /**
@@ -336,7 +347,7 @@ function createTail(secrets: string[]) {
 
 type Command = { file: string; args: string[]; env: Env; verbatim?: boolean };
 
-async function start(file: string, args: string[], cwd: string, env: Env): Promise<ChildProcessWithoutNullStreams> {
+async function start(file: string, args: string[], cwd: string, env: Env): Promise<{ child: ChildProcessWithoutNullStreams; job: Job | null }> {
   // Windows reports a missing folder as a missing program.
   if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`The folder "${cwd}" does not exist.`);
   if ([file, ...args].some((text) => text.includes('\0'))) {
@@ -351,9 +362,11 @@ async function start(file: string, args: string[], cwd: string, env: Env): Promi
       windowsHide: true,
       windowsVerbatimArguments: command.verbatim,
     });
+    // At once, before it can start another program.
+    const job = child.pid === undefined ? null : holdInJob(child.pid);
     noteChild(child, from);
     await new Promise((started, failed) => child.once('spawn', started).once('error', failed));
-    return child;
+    return { child, job };
   } catch (error) {
     // Only the code: Node's own messages can quote arguments and variables.
     const code = error instanceof Error && 'code' in error ? String(error.code) : 'unknown error';

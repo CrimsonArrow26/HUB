@@ -4,6 +4,7 @@ One report for each finished piece of work, newest first. `progress.md` is the s
 
 | Report | Covers |
 |---|---|
+| [22](22-git-changes-leftovers-limits.md) | Git changes, leftover programs, account limits and setup |
 | [21](21-hook-approval.md) | Approval for hooks |
 | [20](20-final-run.md) | Final run, review and README |
 | [19](19-crash-recovery.md) | Crash recovery |

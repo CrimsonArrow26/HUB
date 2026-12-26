@@ -178,6 +178,38 @@ describe.concurrent('sessions', () => {
       { type: 'usage', usage: { limits: [], contextUsed: 5000, contextSize: 200_000, cost: '0.045 USD' } },
     ]);
   });
+
+  test('account limits are read from agents that report them, and never made up', async () => {
+    const resetsAt = '2030-01-01T00:00:00Z';
+    const at = Date.parse(resetsAt);
+    const quota = { pools: [{ poolId: 'plan', meters: [
+      { meterId: '5h', label: '5 hours, all', usedPercent: 40, resetsAt }, { meterId: 'week', used: 30, limit: 120 },
+      { meterId: 'left', limit: 10, remaining: 1 }, { meterId: 'money', remaining: 5, unit: 'USD' }, { meterId: 'bad', usedPercent: 'x', status: 'ok' },
+    ] }] };
+    const capabilities = { mcpCapabilities: { http: true }, quota: {} };
+    const { adapter, turn, events, calls } = setup('quota', { capabilities, quota });
+    expect(await adapter.usage!()).toBeNull();
+    await turn();
+    const limits = [
+      { label: '5 hours all', usedPercent: 40, resetsAt: at }, { label: 'week', usedPercent: 25, resetsAt: null }, { label: 'left', usedPercent: 90, resetsAt: null },
+    ];
+    expect(events.filter(({ type }) => type === 'usage')).toEqual([{ type: 'usage', usage: { limits } }]);
+    expect(await adapter.usage!()).toEqual({ limits });
+    expect(calls('quota/status')).toHaveLength(2);
+
+    // Sent without being asked, by an agent with two pools of which one is used up.
+    const pushed = setup('quota-pushed');
+    await pushed.turn([{ quota: { pools: [{ poolId: 'a', label: 'Pro', state: 'exhausted', meters: [] }, { poolId: 'b', meters: [{ meterId: 'day', usedPercent: 5 }] }] } }, { say: 'x' }]);
+    expect(pushed.events.filter(({ type }) => type === 'usage')).toEqual([{ type: 'usage', usage: { limits: [
+      { label: 'Allowance, Pro', usedPercent: 100, resetsAt: null }, { label: 'day, b', usedPercent: 5, resetsAt: null },
+    ] } }]);
+    expect(pushed.calls('quota/status')).toEqual([]);
+
+    // Neither nonsense nor silence harms the turn.
+    expect(await setup('quota-odd', { capabilities, quota: { pools: 'x' } }).turn()).toMatchObject({ ok: true });
+    expect(await setup('quota-silent', { capabilities, silent: 'quota/status' }).turn()).toMatchObject({ ok: true });
+    expect(await setup('quota-over').turn([{ fail: { code: -32003, message: 'Weekly limit reached' } }])).toMatchObject({ ok: false, kind: 'quota', error: expect.stringContaining('Weekly limit reached') });
+  });
 });
 
 describe.concurrent('requests from the agent', () => {

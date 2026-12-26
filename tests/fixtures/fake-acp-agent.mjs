@@ -49,6 +49,7 @@ async function prompt(sessionId, input) {
   for (const step of steps) {
     if (step.say) update(sessionId, text(step.say, step.id && { messageId: step.id }));
     if (step.update) update(step.session ?? sessionId, step.update);
+    if (step.quota) send({ method: 'quota/status_update', params: step.quota });
     if (step.raw) process.stdout.write(`${step.raw}\n`);
     if (step.wait) await pause(step.wait);
     if (step.exit !== undefined) { process.stderr.write(step.stderr ?? ''); process.exitCode = step.exit; process.stdin.destroy(); return new Promise(() => {}); }
@@ -95,6 +96,7 @@ const methods = {
     if (value === 'big') options = options.map((option) => (option.id === 't' ? choice('t', 'thought_level', ['low', 'high']) : option));
     return { configOptions: options };
   },
+  'quota/status': () => scenario.quota,
   'session/prompt': ({ sessionId, prompt: blocks }) => prompt(sessionId, blocks[0].text),
 };
 
