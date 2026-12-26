@@ -1,5 +1,6 @@
-import type { AgentUsage, Platform, UsageLimit } from '../shared/types.ts';
+import type { AgentUsage, Platform } from '../shared/types.ts';
 import type { AgentAdapter, Usage } from './adapters/types.ts';
+import { coversAccount, createLimits, hasPassed, type LimitRow as Row, type Limits } from './limits.ts';
 import { createMessages } from './messages.ts';
 import { localTime } from './notes.ts';
 import { createRooms, type Ctx } from './rooms.ts';
@@ -21,11 +22,7 @@ export type UsageStore = {
   list(roomId: string): AgentUsage[];
   /** Whether a usage limit stops the agent. It says nothing about pauses, failures or current work. */
   availability(agentId: string): Availability;
-  /**
-   * The account limit that matters most to the router, or null if none is reported: the one the agent waits
-   * for, otherwise the fullest. Limits of a single model are left out, as they are in `availability`.
-   */
-  fullest(agentId: string): { label: string; usedPercent: number; resetsAt: number | null } | null;
+  fullest: Limits['fullest'];
   /** Forgets figures whose window is over and announces agents that are available again. Call it from time to time. */
   expire(): void;
   /** Asks the products that can report their limits without a turn. */
@@ -38,18 +35,12 @@ const RETRY_MS = 60 * 60 * 1000;
 /** Reports of one window may give slightly different reset times. */
 const SAME_WINDOW_MS = 10 * 60 * 1000;
 
-type Row = UsageLimit & { limitedUntil: number | null; warned: number };
-
 export function createUsage(ctx: Ctx, adapters: Adapters = new Map()): UsageStore {
   const { db, events, now } = ctx;
   const rooms = createRooms(ctx);
   const messages = createMessages(ctx);
   const tasks = createTasks(ctx);
-  const selectRows = db.sql.prepare(`
-    SELECT label, used_percent AS usedPercent, resets_at AS resetsAt, reported_at AS reportedAt,
-      limited_until AS limitedUntil, warned
-    FROM usage WHERE platform = ? ORDER BY rowid
-  `);
+  const limits = createLimits(ctx);
   const saveRow = db.sql.prepare(`
     INSERT INTO usage (platform, label, used_percent, resets_at, reported_at, limited_until, warned)
     VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -68,7 +59,7 @@ export function createUsage(ctx: Ctx, adapters: Adapters = new Map()): UsageStor
     ON CONFLICT DO UPDATE SET context_used = excluded.context_used, context_size = excluded.context_size, cost = excluded.cost
   `);
 
-  const rowsOf = (platform: Platform) => selectRows.all(platform) as Row[];
+  const rowsOf = limits.of;
   const roomsWith = (platform: Platform) => selectRooms.all(platform).map((row) => String(row.id));
 
   function session(agentId: string): Pick<AgentUsage, 'contextUsed' | 'contextSize' | 'cost'> {
@@ -79,10 +70,10 @@ export function createUsage(ctx: Ctx, adapters: Adapters = new Map()): UsageStor
   function list(roomId: string): AgentUsage[] {
     const at = now();
     return rooms.agents(roomId).map(({ id, platform }) => {
-      const limits = rowsOf(platform)
+      const reported = rowsOf(platform)
         .filter((row) => !hasPassed(row, at))
         .map(({ label, usedPercent, resetsAt, reportedAt }) => ({ label, usedPercent, resetsAt, reportedAt }));
-      return { agentId: id, platform, limits: limits.length > 0 ? limits : null, ...session(id) };
+      return { agentId: id, platform, limits: reported.length > 0 ? reported : null, ...session(id) };
     });
   }
 
@@ -105,6 +96,7 @@ export function createUsage(ctx: Ctx, adapters: Adapters = new Map()): UsageStor
           // The hub can't tell what a session the owner opened is doing, so that one keeps its task.
           if (limitedUntil !== null && agent.mode === 'hub') tasks.release(agent.id);
         }
+        if (limitChanged) tasks.route(roomId);
         events.append(roomId, 'usage.updated', { usage: list(roomId) });
       }
       return true;
@@ -164,15 +156,7 @@ export function createUsage(ctx: Ctx, adapters: Adapters = new Map()): UsageStor
       const label = rowsOf(platform).find((row) => row.limitedUntil === until)?.label;
       return { available: false, until, reason: `The "${label}" usage limit is used up until ${localTime(until)}.` };
     },
-    fullest(agentId) {
-      const { platform, limitedUntil } = rooms.agent(agentId);
-      const rows = rowsOf(platform).filter((row) => coversAccount(row.label) && !hasPassed(row, now()));
-      const waitedFor = limitedUntil === null ? undefined : rows.find((row) => row.limitedUntil === limitedUntil);
-      if (waitedFor) return { label: waitedFor.label, usedPercent: waitedFor.usedPercent, resetsAt: limitedUntil };
-      // A used-up figure that no longer stops the agent is due for another try, so it says nothing now.
-      const [first] = rows.filter((row) => row.usedPercent < 100).toSorted((a, b) => b.usedPercent - a.usedPercent);
-      return first ? { label: first.label, usedPercent: first.usedPercent, resetsAt: first.resetsAt } : null;
-    },
+    fullest: limits.fullest,
     expire() {
       const at = now();
       for (const { platform } of selectPassed.all(at, at)) update(String(platform), () => {});
@@ -217,15 +201,6 @@ function readCount(value: number | undefined): number | null {
 
 function oneLine(text: string): string {
   return text.replace(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, 100);
-}
-
-/** Adapters write a limit for one model or feature as "7 days, Opus". It doesn't stop the account's other models. */
-function coversAccount(label: string): boolean {
-  return !label.includes(',');
-}
-
-function hasPassed({ resetsAt }: { resetsAt: number | null }, at: number): boolean {
-  return resetsAt !== null && resetsAt <= at;
 }
 
 function isSameWindow(old: Limit, next: Limit, at: number): boolean {

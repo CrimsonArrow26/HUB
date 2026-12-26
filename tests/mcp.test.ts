@@ -54,7 +54,7 @@ test('real MCP client completes create, claim, plan, submit, review and test', a
   const { taskId } = (await pat.call('hub_create_task', { title: 'Cart', detail: 'Add a cart' })).data;
   const planning = (await pat.call('hub_claim_task', { taskId })).data;
   expect(planning).toMatchObject({ lease: 1, task: { id: taskId, status: 'planning', createdBy: 'pat', detail: 'Add a cart' } });
-  expect((await pat.call('hub_submit_plan', { taskId, lease: 1, plan: 'Total first' })).data).toEqual({ status: 'ready' });
+  expect((await pat.call('hub_submit_plan', { taskId, lease: 1, plan: 'Total first', size: 'standard' })).data).toEqual({ status: 'ready' });
 
   const building = (await bo.call('hub_claim_task', { taskId })).data;
   expect(building).toMatchObject({ lease: 2, task: { plan: 'Total first', planner: 'pat', detail: 'Add a cart' } });
@@ -66,7 +66,7 @@ test('real MCP client completes create, claim, plan, submit, review and test', a
   expect((await bo.call('hub_claim_task', { taskId })).data).toMatchObject({ lease: 4, task: { notes: 'Round it' } });
   expect((await bo.call('hub_return_to_planner', { taskId, lease: 4, reason: 'Round how?' })).data).toEqual({ status: 'open' });
   expect((await pat.call('hub_claim_task', { taskId })).data).toMatchObject({ lease: 5, task: { plan: 'Total first', notes: 'Round how?' } });
-  await pat.call('hub_submit_plan', { taskId, lease: 5, plan: 'Round up' });
+  await pat.call('hub_submit_plan', { taskId, lease: 5, plan: 'Round up', size: 'standard' });
   await bo.call('hub_claim_task', { taskId });
   await bo.call('hub_submit_work', { taskId, lease: 6, summary: 'Rounded', commit: 'abc1235' });
   await rae.call('hub_claim_task', { taskId });
@@ -90,7 +90,7 @@ test('tools are described to any client', async () => {
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name)).toEqual([
     'hub_get_room', 'hub_send_message', 'hub_check_inbox', 'hub_create_task', 'hub_claim_task', 'hub_submit_plan',
-    'hub_submit_work', 'hub_finish_check', 'hub_return_to_planner', 'hub_block_task', 'hub_add_note',
+    'hub_ask_helper', 'hub_submit_work', 'hub_finish_check', 'hub_return_to_planner', 'hub_block_task', 'hub_add_note',
   ]);
   for (const { name, description, inputSchema } of tools) {
     expect(description, name).toMatch(/[Rr]eturns|Shows/);
@@ -107,12 +107,14 @@ test('get_room tells an agent who it is and what to do next', async () => {
 
   expect(await look(pat)).toMatchObject({
     you: { name: 'pat', roles: ['planner', 'tester'] }, room: 'Shop', goal: 'Add a cart', pausedReason: null, tasks: [],
-    agents: [{ name: 'pat' }, { name: 'bo', roles: ['builder'], platform: 'fake' }],
+    agents: [{ name: 'pat' }, { name: 'bo', roles: ['builder'], platform: 'fake', level: 'strong' }],
     next: [expect.stringMatching(/hub_check_inbox with waitSeconds 45/)],
   });
   const taskId = addTask('Cart', 'Long detail');
   const waiting = await look(pat);
-  expect(waiting.tasks).toEqual([{ id: taskId, title: 'Cart', status: 'open', youCanClaim: true }]);
+  expect(waiting.tasks).toEqual([{
+    id: taskId, title: 'Cart', status: 'open', size: 'not set', assignedTo: 'pat', assignReason: 'pat: strong, usage not reported.', youCanClaim: true,
+  }]);
   expect(waiting.next).toEqual([expect.stringContaining('1 unread message with'), expect.stringContaining(taskId)]);
   expect((await look(bo)).tasks).toMatchObject([{ youCanClaim: false }]);
 
@@ -131,6 +133,39 @@ test('get_room tells an agent who it is and what to do next', async () => {
   rooms.setPaused(room, null);
   expect((await look(bo)).next).toEqual([expect.stringMatching(/End your turn/)]);
   expect(JSON.stringify([held, paused])).not.toMatch(new RegExp(`${pat.id}|${bo.id}`));
+});
+
+test('planner splits a plan, and a builder asks a helper', async () => {
+  const { join, addTask, addAgent, connect, room } = await setup();
+  const pat = await join('pat', ['planner']);
+  const bo = await join('bo', ['builder']);
+  const taskId = addTask('Accounts');
+  await pat.call('hub_claim_task', { taskId });
+  const plan = { taskId, lease: 1, plan: 'Tables first', size: 'major' };
+  const part = { title: 'Docs', plan: 'Describe it', size: 'light', when: 'after' };
+  for (const input of [{ ...plan, size: undefined }, { ...plan, parts: [{ ...part, when: 'later' }] }, { ...plan, parts: Array(7).fill(part) }]) {
+    expect((await pat.call('hub_submit_plan', input)).text).toMatch(/^invalid: /);
+  }
+  const { data } = await pat.call('hub_submit_plan', { ...plan, parts: [part] });
+  expect(data).toEqual({ status: 'ready', parts: [expect.any(String)] });
+  const look = (await bo.call('hub_get_room')).data;
+  expect(look.tasks).toMatchObject([
+    { id: taskId, size: 'major', assignedTo: 'bo', assignReason: expect.stringMatching(/^bo: strong/), youCanClaim: true },
+    { id: data.parts[0], size: 'light', dependsOn: [taskId], youCanClaim: false },
+  ]);
+  expect((await bo.call('hub_claim_task', { taskId })).data.task).toMatchObject({
+    size: 'major', parts: [{ id: data.parts[0], title: 'Docs', status: 'ready' }],
+  });
+  // It holds a task now, so nothing else is on offer.
+  expect((await bo.call('hub_get_room')).data.next).toHaveLength(2);
+
+  expect((await bo.call('hub_ask_helper', { question: 'Where?' })).data).toMatchObject({ asked: null, next: expect.stringMatching(/yourself/) });
+  const helper = await connect(addAgent('small', ['tester'], room, 'light').token);
+  await helper.call('hub_check_inbox');
+  expect((await bo.call('hub_ask_helper', { question: 'Where?', taskId })).data).toMatchObject({ asked: 'small' });
+  expect((await helper.call('hub_check_inbox')).data.messages).toMatchObject([{ from: 'bo', writtenBy: 'another agent', taskId }]);
+  await helper.call('hub_send_message', { to: 'bo', text: 'In auth.ts' });
+  expect((await bo.call('hub_check_inbox')).data.messages.at(-1)).toMatchObject({ from: 'small', text: 'In auth.ts' });
 });
 
 test('agents add shared notes at the same time, signed by the hub', async () => {
@@ -163,7 +198,7 @@ test('agents add shared notes at the same time, signed by the hub', async () => 
 });
 
 test('get_room shows an agent only its own usage limits', async () => {
-  const { join, usage, ctx, rooms, room, addTask } = await setup();
+  const { join, usage, ctx, rooms, room, addTask, tasks } = await setup();
   const bo = await join('bo', ['planner']);
   rooms.addAgent({ roomId: room, name: 'cy', platform: 'other', roles: ['builder'], mode: 'joined' });
   usage.record('other', { limits: [{ label: 'Other limit', usedPercent: 95, resetsAt: ctx.clock.now + 1000 }] });
@@ -179,8 +214,12 @@ test('get_room shows an agent only its own usage limits', async () => {
     { label: 'Week', usedPercent: 3, resetsAt: 'not reported' },
   ]);
 
-  // Only agents the hub starts are held back.
+  // The hub picks nobody at a limit. When the owner does, only agents the hub starts are held back.
   const taskId = addTask('Cart');
+  const waiting = await look();
+  expect(waiting.next).toEqual([expect.stringMatching(/Nothing is waiting/)]);
+  expect(waiting.tasks).toMatchObject([{ youCanClaim: false, assignReason: expect.stringMatching(/usage limits: bo\. It waits until /) }]);
+  tasks.assign(taskId, bo.id);
   expect((await look()).next.at(-1)).toContain(taskId);
   ctx.db.sql.prepare("UPDATE agents SET mode = 'hub' WHERE id = ?").run(bo.id);
   expect((await look()).next.at(-1)).toMatch(/usage limit/);
@@ -229,7 +268,7 @@ test('agent cannot see or affect another room', async () => {
     ['hub_send_message', { to: 'all', text, taskId }],
     ['hub_create_task', { title: 'x', detail: 'x', dependsOn: [taskId] }],
     ['hub_claim_task', { taskId }],
-    ['hub_submit_plan', { taskId, lease: 1, plan: text }],
+    ['hub_submit_plan', { taskId, lease: 1, plan: text, size: 'light' }],
     ['hub_submit_work', { taskId, lease: 1, summary: text, commit: 'abc1234' }],
     ['hub_finish_check', { taskId, lease: 1, verdict: 'pass', notes: '' }],
     ['hub_return_to_planner', { taskId, lease: 1, reason: text }],
@@ -249,7 +288,7 @@ test('refused and broken calls come back as tool errors', async () => {
   const [first, second] = [addTask('First'), addTask('Second')];
   await pat.call('hub_claim_task', { taskId: first });
   expect((await pat.call('hub_claim_task', { taskId: second })).text).toMatch(/^conflict: .*First/);
-  expect((await pat.call('hub_submit_plan', { taskId: first, lease: 9, plan: 'x' })).text).toMatch(/^stale_lease: /);
+  expect((await pat.call('hub_submit_plan', { taskId: first, lease: 9, plan: 'x', size: 'light' })).text).toMatch(/^stale_lease: /);
   expect((await pat.call('hub_submit_plan', { taskId: first, lease: '1' })).text).toMatch(/^invalid: .*lease.*plan/);
   expect((await pat.call('hub_check_inbox', { waitSeconds: 46 })).text).toMatch(/^invalid: .*waitSeconds.*45/);
   expect((await pat.call('hub_submit_work', { taskId: first, lease: 1, summary: 'x', commit: 'main' })).text).toMatch(/^invalid: .*hash/);
@@ -276,7 +315,7 @@ test('every call, even a refused one, renews the lease and the last-seen time', 
     expect(tasks.get(taskId).leaseExpiresAt, tool).toBe(ctx.clock.now + 10 * 60_000);
   }
   ctx.clock.now += 10 * 60_000;
-  expect((await pat.call('hub_submit_plan', { taskId, lease: 1, plan: 'Late' })).text).toMatch(/^stale_lease: /);
+  expect((await pat.call('hub_submit_plan', { taskId, lease: 1, plan: 'Late', size: 'light' })).text).toMatch(/^stale_lease: /);
 });
 
 test('check_inbox waits, then returns when a message arrives', async () => {

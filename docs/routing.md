@@ -35,6 +35,8 @@ With no suggested size, planning goes to a strong agent.
 
 The planner can split a task when submitting the plan. Each part has its own size and short plan, and comes before or after the main part. Parts skip the planning stage because they already have a plan. A strong agent then builds only the hard part, while light agents do the docs, simple tests and tidying.
 
+If the task is planned again, parts nobody has started are cancelled and replaced by the new plan's parts. Started and finished parts stay; listing one again is refused.
+
 ## Choosing the agent
 
 The hub assigns each stage to one agent:
@@ -45,16 +47,25 @@ The hub assigns each stage to one agent:
    - The agent that built it, when changes were requested
    - For reviews, a different company from the builder's
    - Not busy
+   - The agent that already has the stage
    - Lowest share of its usage limit used; agents that don't report limits come after those below 80%
    - Longest since its last task
 
 Only the assigned agent can claim the stage. If it doesn't within 5 minutes, the hub picks another. Every assignment shows its reason, such as "codex-1: strong, 40% of weekly limit used". You can assign a stage to anyone with the right role.
 
+**The 5 minutes**
+- They start when the agent is told. An agent holding another task is told once it is free.
+- Time while the room is paused or the hub is off doesn't count.
+- An agent the hub started and knows is busy keeps the stage, unless the next choice is free.
+- An agent that misses the time, or whose lease runs out, is passed over for that stage. Once everyone has been, the stage stays where it is without more messages.
+- Your own assignment stays until the stage ends or that agent is stopped.
+
 **When nobody fits**
 - A strong agent exists but has reached its limit: major work waits for the reset, and you see the time. You can assign another agent instead.
-- The room has no agent at that level: the strongest one does it, and you are told once.
+- The room has no agent at that level: the strongest one does it, and you are told once per room and role.
+- You get one message per situation, not one per task.
 
-**When an agent struggles:** if a task is sent back twice, its size goes up one step, so a stronger agent takes over.
+**When an agent struggles:** if a review or test asks for changes twice, the task's size goes up one step, so a stronger agent takes over.
 
 ## Order of turns
 
@@ -68,6 +79,8 @@ A waiting agent can be passed over three times at most.
 ## Light help during major work
 
 `hub_ask_helper` lets a busy strong agent hand off a read-only question, such as "Where is the login form checked?" or "Summarise these three files". The hub gives it to a free light agent, on any platform, and the answer comes back as a message. Helpers don't need the turn, so they work alongside the builder. If no light or standard agent is free, the tool says so straight away and the agent does it itself.
+
+A helper gets one open question at a time and an agent can have two waiting. A question without an answer stops counting after 10 minutes. Sessions you opened are asked only if they were active in the last 2 minutes.
 
 ## Effort
 

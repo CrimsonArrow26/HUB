@@ -83,7 +83,8 @@ test('agent token cannot use /api, and the interface token cannot use /mcp', asy
   const { token } = addAgent('bo', ['builder']);
   for (const [method, path] of [
     ['GET', '/api/rooms'], ['GET', `/api/rooms/${room}`], ['POST', `/api/rooms/${room}/agents`],
-    ['POST', `/api/rooms/${room}/resume`], ['POST', '/api/tasks/x/reopen'], ['GET', `/ws?room=${room}`],
+    ['POST', `/api/rooms/${room}/resume`], ['POST', '/api/tasks/x/reopen'],
+    ['POST', '/api/tasks/x/assign'], ['POST', '/api/agents/x'], ['GET', `/ws?room=${room}`],
   ] as const) {
     expect(await api(method, path, undefined, token), path).toMatchObject({ status: 403, body: { error: 'forbidden' } });
   }
@@ -201,6 +202,37 @@ test('owner runs a room over HTTP', async () => {
   expect(body.seq).toBe(stored.at(-1)?.seq);
   expect(JSON.stringify([body, stored])).not.toContain(token);
   expect((await api('GET', '/api/rooms')).body.rooms.map((room: { name: string }) => room.name)).toEqual(['Shop', 'Blog']);
+});
+
+test('owner sets levels and models, and assigns a stage', async () => {
+  const { api, room, tasks, messages } = await testServer();
+  const agent = { platform: 'fake', roles: ['planner'], mode: 'joined' };
+  const add = async (name: string, more: object) => (await api('POST', `/api/rooms/${room}/agents`, { ...agent, name, ...more })).body.agent;
+  const big = await add('big', { model: 'opus', effort: 'auto', level: 'strong' });
+  const small = await add('small', { level: 'light' });
+  expect([big, small]).toMatchObject([{ model: 'opus', effort: 'auto', level: 'strong' }, { model: null, effort: null, level: 'light' }]);
+  const { task } = (await api('POST', `/api/rooms/${room}/tasks`, { title: 'Cart', detail: 'x', size: 'major' })).body;
+  expect(task).toMatchObject({ size: 'major', assignedTo: big.id });
+  expect(await api('POST', `/api/tasks/${task.id}/assign`, { agentId: small.id })).toMatchObject({
+    status: 200, body: { task: { assignedTo: small.id, assignedByOwner: true } },
+  });
+  expect(messages.pending(small.id)).toMatchObject([{ taskId: task.id, direct: true }]);
+
+  // A new level can move work that nobody assigned by hand.
+  const other = tasks.create({ roomId: room, title: 'Other', detail: 'x', createdBy: 'user' }).id;
+  expect(await api('POST', `/api/agents/${big.id}`, { level: 'light', model: null })).toMatchObject({
+    status: 200, body: { agent: { level: 'light', model: null, effort: 'auto' } },
+  });
+  await api('POST', `/api/agents/${small.id}`, { level: 'strong' });
+  expect(tasks.get(other).assignedTo).toBe(small.id);
+
+  for (const [path, body, status] of [
+    [`agents/${big.id}`, {}, 400], [`agents/${big.id}`, { level: 'huge' }, 400], [`agents/${big.id}`, { name: 'x' }, 400],
+    ['agents/missing', { level: 'light' }, 404], [`tasks/${task.id}/assign`, {}, 400], ['tasks/missing/assign', { agentId: big.id }, 404],
+    [`tasks/${task.id}/assign`, { agentId: 'missing' }, 404],
+  ] as const) {
+    expect((await api('POST', `/api/${path}`, body)).status, path).toBe(status);
+  }
 });
 
 test('owner reads the shared notes and usage limits', async () => {

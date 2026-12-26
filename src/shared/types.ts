@@ -8,10 +8,18 @@ export type Role = (typeof roles)[number];
 export const agentModes = ['hub', 'joined'] as const;
 export type AgentMode = (typeof agentModes)[number];
 
+/** How strong an agent's model is, weakest first. It belongs to the model, not the company. */
+export const levels = ['light', 'standard', 'strong'] as const;
+export type Level = (typeof levels)[number];
+
+/** How much a task asks of an agent. */
+export const sizes = ['light', 'standard', 'major'] as const;
+export type Size = (typeof sizes)[number];
+
 export type AgentStatus = 'idle' | 'working' | 'paused' | 'failed' | 'stopped' | 'away';
 
 export const taskStatuses = [
-  'open', 'planning', 'ready', 'in_progress', 'review', 'testing', 'done', 'blocked',
+  'open', 'planning', 'ready', 'in_progress', 'review', 'testing', 'done', 'blocked', 'cancelled',
 ] as const;
 export type TaskStatus = (typeof taskStatuses)[number];
 
@@ -44,9 +52,16 @@ export type Agent = {
   mode: AgentMode;
   status: AgentStatus;
   statusReason: string | null;
+  /** Passed to the product as it is. Null means the product's own choice. */
+  model: string | null;
+  /** `auto` follows the size of the task. Null means the product's own choice. */
+  effort: string | null;
+  level: Level;
   /** When its account can be used again, or null if no usage limit is reached. Separate from `status`. */
   limitedUntil: number | null;
   lastSeenAt: number | null;
+  /** When it last claimed a task. */
+  lastTaskAt: number | null;
   createdAt: number;
 };
 
@@ -73,6 +88,26 @@ export type Task = {
   detail: string;
   status: TaskStatus;
   dependsOn: string[];
+  /** Null until someone suggests one. The planner decides. */
+  size: Size | null;
+  /** The task whose plan was split to make this one. */
+  partOf: string | null;
+  /** Who does the current stage. Only this agent can claim it. */
+  assignedTo: string | null;
+  /** Why this agent, or why nobody. Null while the task isn't waiting for an agent. */
+  assignReason: string | null;
+  /** The owner chose `assignedTo`, so the hub keeps it until the stage ends. */
+  assignedByOwner: boolean;
+  /** When its time to claim began. */
+  assignedAt: number | null;
+  /** When `assignedTo` was told. Null while it holds another task, or this one can't start yet. */
+  offeredAt: number | null;
+  /** Agents that were given this stage and didn't claim it in time. */
+  passedOver: string[];
+  /** A review or test sent it back, and it hasn't been submitted again. */
+  changesRequested: boolean;
+  /** How often a review or test sent it back. */
+  sendBacks: number;
   /** Number of the latest claim. It never goes down. */
   lease: number;
   holderId: string | null;

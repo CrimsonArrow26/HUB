@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import websocket from '@fastify/websocket';
 import fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { agentModes, HubError, noteFiles, roles, type HubErrorCode, type Message } from '../shared/types.ts';
+import { agentModes, HubError, levels, noteFiles, roles, sizes, type HubErrorCode, type Message } from '../shared/types.ts';
 import type { Auth, Identity } from './auth.ts';
 import { createMcp, parseInput, recipientId } from './mcp.ts';
 import { createMessages } from './messages.ts';
@@ -43,11 +43,18 @@ const newRoom = z.strictObject({
   projectPath: z.string().refine(isAbsolute, 'Give the full path of the project folder.'),
   goal: z.string().default(''),
 });
+const modelSettings = { model: z.string().nullable().optional(), effort: z.string().nullable().optional(), level: z.enum(levels).optional() };
 const newAgent = z.strictObject({
-  name: z.string(), platform: z.string(), roles: z.array(z.enum(roles)), mode: z.enum(agentModes),
+  name: z.string(), platform: z.string(), roles: z.array(z.enum(roles)), mode: z.enum(agentModes), ...modelSettings,
 });
+const agentChanges = z
+  .strictObject(modelSettings)
+  .refine((changes) => Object.keys(changes).length > 0, 'Give a model, an effort or a level.');
+const assignment = z.strictObject({ agentId: z.string() });
 const newMessage = z.strictObject({ to: z.string(), text: z.string(), taskId: z.string().optional() });
-const newTask = z.strictObject({ title: z.string(), detail: z.string(), dependsOn: z.array(z.string()).optional() });
+const newTask = z.strictObject({
+  title: z.string(), detail: z.string(), size: z.enum(sizes).optional(), dependsOn: z.array(z.string()).optional(),
+});
 const newGoal = z.strictObject({ goal: z.string() });
 const pause = z.strictObject({ reason: z.string().max(1000).default('Paused by you') });
 const noteFile = z.enum(noteFiles);
@@ -173,10 +180,18 @@ export function buildServer(ctx: Ctx & { auth: Auth }): FastifyInstance {
       const added = db.tx(() => {
         const agent = rooms.addAgent({ roomId: params.id, ...input });
         const token = auth.issueAgent(agent.id);
-        tasks.tellWaiting(agent.id);
+        tasks.route(params.id);
         return { agent, token };
       });
       return reply.code(201).send(added);
+    });
+    app.post<WithId>('/api/agents/:id', ({ params: { id }, body }) => {
+      const changes = parseInput(agentChanges, body);
+      return db.tx(() => {
+        const agent = rooms.updateAgent(id, changes);
+        tasks.route(agent.roomId);
+        return { agent };
+      });
     });
     app.post<WithId>('/api/rooms/:id/messages', ({ params: { id }, body }, reply) => {
       const { to, text, taskId } = parseInput(newMessage, body);
@@ -195,6 +210,9 @@ export function buildServer(ctx: Ctx & { auth: Auth }): FastifyInstance {
     }));
     app.post<WithId>('/api/rooms/:id/resume', ({ params: { id } }) => ({ room: rooms.setPaused(id, null) }));
     app.post<WithId>('/api/tasks/:id/reopen', ({ params: { id } }) => ({ task: tasks.reopen(id) }));
+    app.post<WithId>('/api/tasks/:id/assign', ({ params: { id }, body }) => ({
+      task: tasks.assign(id, parseInput(assignment, body).agentId),
+    }));
 
     const readQuery = (request: FastifyRequest) => parseInput(wsQuery, request.query);
     app.get('/ws', {

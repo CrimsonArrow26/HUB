@@ -198,6 +198,7 @@ describe.concurrent('turns', () => {
       },
     });
     await s.folder.open(s.room);
+    s.tasks.assign(s.task, s.ann);
     s.tasks.claim(s.ann, s.task);
     const turn = await s.start();
     write(s.project, { 'a.txt': 'half\n' });

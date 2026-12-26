@@ -12,6 +12,7 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 |---|---|
 | Full `npm test` on a clean copy | Everything automated, including the renamed text in `tests/files.test.ts` |
 | One task from plan to done with fake agents | Routing, folder turns, commits, notes, usage and wake-ups together |
+| Routing: two builders and a stage unclaimed for 5 minutes; the only strong builder at its limit with major work waiting; your assignment to a weaker agent kept over a restart; a task split, sent back to the planner and split again | Moves once, one message, assigned after the reset, no duplicate parts |
 | Stop the hub in the middle of that task and restart | Leases, unfinished turns, notes and commits recover |
 | One tampering run: an agent changes `.hub/`, `.git/config` and hooks during its turn | Codex can edit `.hub/`; hub commits must not start planted programs |
 | Folder turns: two hubs on one database; a linked worktree, submodules and Git LFS; a large repository; another program holding `.git/index.lock`; the hub stopped while opening or closing a room | One holder, no lost work, clear refusals |
@@ -26,6 +27,7 @@ Uses the owner's limits, so each product gets as few turns as possible.
 | Check | Covers |
 |---|---|
 | Claude, Codex and Antigravity finish one small task together | Hub tools, access with and without the turn, project rules being read, usage figures |
+| One agent asks a helper a question | The answer comes back while the first keeps working |
 | Each product continues its session with a different model | Resume and model choice |
 | Antigravity: one full turn through the hub, then resumed without the turn and asked to edit a file | Sessions, and edit rights really ending with the turn |
 | Antigravity without a model turn where possible: project paths with brackets or accents, a link out of the project, the same path on another drive, personal skills, hub tools not on its list | Its permission rules |

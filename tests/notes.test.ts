@@ -32,7 +32,7 @@ function setup(project = tempProject()) {
   const addRoom = (projectPath: string) => rooms.create({ name: 'Shop', projectPath, goal: '' }).id;
   const room = addRoom(project);
   const addAgent = (name: string, roles: Role[], roomId = room) =>
-    rooms.addAgent({ roomId, name, platform: 'fake', roles, mode: 'joined' }).id;
+    rooms.addAgent({ roomId, name, platform: 'fake', roles, mode: 'joined', level: 'strong' }).id;
   const by = addAgent('claude-1', ['planner', 'reviewer']);
   const path = (file: NoteFile) => join(project, '.hub', `${file}.md`);
   const read = (file: NoteFile = 'decisions') => readFileSync(path(file), 'utf8');

@@ -17,7 +17,7 @@ function setup(adapters?: ReadonlyMap<string, AgentAdapter>) {
   const usage = createUsage(ctx, adapters);
   const room = rooms.create({ name: 'Shop', projectPath: tempProject(), goal: '' }).id;
   const addAgent = (name: string, platform = 'claude', mode: AgentMode = 'hub', roomId = room) =>
-    rooms.addAgent({ roomId, name, platform, roles: ['planner', 'builder'], mode }).id;
+    rooms.addAgent({ roomId, name, platform, roles: ['planner', 'builder'], mode, level: 'strong' }).id;
   const start = ctx.clock.now;
   /** Reports one Claude limit. */
   const report = (usedPercent: number, resetsAt: number | null = start + 5 * HOUR, label = FIVE_HOURS) =>
@@ -131,6 +131,7 @@ test('agent at its limit pauses until the reset time, and its task is freed', ()
   const [strong, light, mine, other] = [addAgent('strong'), addAgent('light'), addAgent('mine', 'claude', 'joined'), addAgent('other', 'codex')];
   const create = (title: string) => tasks.create({ roomId: room, title, detail: 'x', createdBy: 'user' }).id;
   const [first, second, third] = [create('First'), create('Second'), create('Third')];
+  for (const [task, agent] of [[first, strong], [second, mine], [third, other]] as const) tasks.assign(task, agent);
   const { lease } = tasks.claim(strong, first);
   tasks.claim(mine, second);
   tasks.claim(other, third);
@@ -149,7 +150,7 @@ test('agent at its limit pauses until the reset time, and its task is freed', ()
   expect(usage.availability(other)).toEqual({ available: true });
   expect(updates()).toEqual([strong, light, mine].map(rooms.agent));
 
-  // Freed for others; the owner's own session keeps its task.
+  // Freed; the owner's own session keeps its task.
   expect(tasks.get(first)).toMatchObject({ status: 'open', holderId: null });
   expect(tasks.get(second)).toMatchObject({ status: 'planning', holderId: mine });
   expect(tasks.get(third).holderId).toBe(other);

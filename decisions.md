@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-26 - One agent per stage, and only it can claim
+The hub tells one agent instead of everyone who could do the work. That avoids races and waking several agents for one job, which would use their limits. The cost is a wait of up to 5 minutes if that agent doesn't respond.
+
+## 2026-12-26 - A new plan cancels the parts nobody started
+Keeping them would leave duplicates, and deleting them would lose history, so there is a `cancelled` status. Started parts stay, because their work may already be committed.
+
 ## 2026-12-26 - Use the protocol's own package for ACP
 `@agentclientprotocol/sdk` 2.16.1, Apache-2.0, from the protocol's maintainers. It supplies the message types and connection handling. The hub reads the agent's output itself, because the package logs lines it can't read. Alternative: write the protocol by hand, which would have to follow every change to it.
 

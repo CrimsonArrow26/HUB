@@ -12,7 +12,7 @@ import { createNotes } from '../src/server/notes.ts';
 import { createRooms, type Ctx } from '../src/server/rooms.ts';
 import { createTasks } from '../src/server/tasks.ts';
 import { createUsage } from '../src/server/usage.ts';
-import { HubError, type HubErrorCode, type Role } from '../src/shared/types.ts';
+import { HubError, type HubErrorCode, type Level, type Role } from '../src/shared/types.ts';
 
 /** Vitest runs these cleanups last-first, so databases close before their folder is deleted. */
 export function tempDir(): string {
@@ -79,8 +79,11 @@ export async function testServer() {
 
   const rooms = createRooms(ctx);
   const room = rooms.create({ name: 'Shop', projectPath: tempProject(dir), goal: 'Add a cart' }).id;
-  const addAgent = (name: string, roles: Role[], roomId = room) => {
-    const agent = rooms.addAgent({ roomId, name, platform: 'fake', roles, mode: 'joined' });
+  const tasks = createTasks(ctx);
+  /** Strong unless told otherwise, so routing has nothing to report. */
+  const addAgent = (name: string, roles: Role[], roomId = room, level: Level = 'strong') => {
+    const agent = rooms.addAgent({ roomId, name, platform: 'fake', roles, mode: 'joined', level });
+    tasks.route(roomId);
     return { id: agent.id, token: auth.issueAgent(agent.id) };
   };
   /** Sends JSON as the owner, unless given another token. */
@@ -91,7 +94,7 @@ export async function testServer() {
     return { status: response.status, body: (await response.json()) as any };
   }
   return {
-    ctx, auth, app, url, api, rooms, messages: createMessages(ctx), tasks: createTasks(ctx), notes: createNotes(ctx),
+    ctx, auth, app, url, api, rooms, messages: createMessages(ctx), tasks, notes: createNotes(ctx),
     usage: createUsage(ctx), room, addAgent,
   };
 }

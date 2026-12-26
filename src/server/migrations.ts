@@ -27,6 +27,10 @@ export const migrations: readonly string[] = [
     mode TEXT NOT NULL CHECK (mode IN ('hub', 'joined')),
     status TEXT NOT NULL DEFAULT 'idle',
     status_reason TEXT,
+    model TEXT,
+    effort TEXT,
+    level TEXT NOT NULL DEFAULT 'standard' CHECK (level IN ('light', 'standard', 'strong')),
+    last_task_at INTEGER,
     failed_turns INTEGER NOT NULL DEFAULT 0,
     session_id TEXT,
     worktree_path TEXT,
@@ -42,8 +46,18 @@ export const migrations: readonly string[] = [
     title TEXT NOT NULL,
     detail TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'open'
-      CHECK (status IN ('open', 'planning', 'ready', 'in_progress', 'review', 'testing', 'done', 'blocked')),
+      CHECK (status IN ('open', 'planning', 'ready', 'in_progress', 'review', 'testing', 'done', 'blocked', 'cancelled')),
     depends_on TEXT NOT NULL DEFAULT '[]', -- JSON array of task ids
+    size TEXT CHECK (size IN ('light', 'standard', 'major')),
+    part_of TEXT REFERENCES tasks (id), -- the task whose plan was split
+    assigned_to TEXT REFERENCES agents (id), -- the only agent that can claim the current stage
+    assign_reason TEXT, -- why this agent, or why nobody
+    assigned_by_owner INTEGER NOT NULL DEFAULT 0 CHECK (assigned_by_owner IN (0, 1)),
+    assigned_at INTEGER,
+    offered_at INTEGER, -- when that agent was told
+    passed_over TEXT NOT NULL DEFAULT '[]', -- JSON array of agent ids that didn't claim in time
+    changes_requested INTEGER NOT NULL DEFAULT 0 CHECK (changes_requested IN (0, 1)),
+    send_backs INTEGER NOT NULL DEFAULT 0,
     lease INTEGER NOT NULL DEFAULT 0, -- rises on every claim, never resets
     holder_id TEXT REFERENCES agents (id),
     lease_expires_at INTEGER,
@@ -80,6 +94,19 @@ export const migrations: readonly string[] = [
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX deliveries_pending ON deliveries (agent_id, message_id) WHERE acked_at IS NULL;
 
+  CREATE TABLE owner_notices ( -- what the owner has been told, so it is said once
+    room_id TEXT NOT NULL REFERENCES rooms (id),
+    situation TEXT NOT NULL,
+    PRIMARY KEY (room_id, situation)
+  ) STRICT, WITHOUT ROWID;
+
+  CREATE TABLE helper_questions ( -- asked with hub_ask_helper; a later message back is the answer
+    message_id INTEGER PRIMARY KEY REFERENCES messages (id),
+    asker_id TEXT NOT NULL REFERENCES agents (id),
+    helper_id TEXT NOT NULL REFERENCES agents (id),
+    asked_at INTEGER NOT NULL
+  ) STRICT;
+
   CREATE TABLE runs (
     id TEXT PRIMARY KEY,
     room_id TEXT NOT NULL REFERENCES rooms (id),
@@ -87,6 +114,8 @@ export const migrations: readonly string[] = [
     command TEXT NOT NULL,
     cwd TEXT NOT NULL,
     background INTEGER NOT NULL DEFAULT 0 CHECK (background IN (0, 1)),
+    task_id TEXT REFERENCES tasks (id), -- the task whose folder turn it needs; null if it only reads
+    tell_agent INTEGER NOT NULL DEFAULT 0 CHECK (tell_agent IN (0, 1)), -- 1 until the agent has heard how it ended
     status TEXT NOT NULL,
     exit_code INTEGER,
     output_bytes INTEGER NOT NULL DEFAULT 0,
@@ -109,13 +138,18 @@ export const migrations: readonly string[] = [
   CREATE TABLE approvals (
     id TEXT PRIMARY KEY,
     room_id TEXT NOT NULL REFERENCES rooms (id),
-    run_id TEXT NOT NULL UNIQUE REFERENCES runs (id),
+    run_id TEXT UNIQUE REFERENCES runs (id), -- null if the agent asked to do it with its own tools
+    agent_id TEXT REFERENCES agents (id), -- only without a run, like the next two
+    task_id TEXT REFERENCES tasks (id),
+    title TEXT, -- what the agent calls it, if it didn't say which command it would run
     command TEXT NOT NULL,
     cwd TEXT NOT NULL,
     reason TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'denied')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'denied', 'cancelled')),
+    note TEXT, -- the owner's reason, or why it is waiting or didn't run
     created_at INTEGER NOT NULL,
-    decided_at INTEGER
+    decided_at INTEGER,
+    CHECK ((run_id IS NULL) <> (agent_id IS NULL))
   ) STRICT;
   CREATE INDEX approvals_pending ON approvals (room_id) WHERE status = 'pending';
 
@@ -219,6 +253,27 @@ export const migrations: readonly string[] = [
   CREATE UNIQUE INDEX folder_turns_holder ON folder_turns (room_id) WHERE status IN ('active', 'closing');
   CREATE UNIQUE INDEX folder_turns_waiting ON folder_turns (room_id, agent_id) WHERE status = 'waiting';
   CREATE INDEX folder_turns_by_task ON folder_turns (task_id, turn);
+
+  CREATE TABLE agent_checks ( -- the last check of each kind of agent, by definition id
+    definition_id TEXT PRIMARY KEY,
+    digest TEXT NOT NULL, -- of the definition; the label ends when it, the path or the version changes
+    path TEXT NOT NULL,
+    version TEXT NOT NULL,
+    label TEXT NOT NULL CHECK (label IN ('hub_controlled', 'asks_first', 'own_permissions')),
+    reason TEXT NOT NULL,
+    steps TEXT NOT NULL, -- JSON array
+    model TEXT,
+    checked_at INTEGER NOT NULL,
+    left_behind TEXT -- the throwaway folder, if it could not be deleted
+  ) STRICT;
+
+  CREATE TABLE agent_confirmations ( -- the owner accepted Own permissions for exactly this
+    definition_id TEXT PRIMARY KEY,
+    digest TEXT NOT NULL,
+    path TEXT NOT NULL,
+    version TEXT NOT NULL,
+    confirmed_at INTEGER NOT NULL
+  ) STRICT;
 
   CREATE TABLE events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,

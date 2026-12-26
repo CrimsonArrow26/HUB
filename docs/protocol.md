@@ -57,7 +57,7 @@ type TurnResult =
 
 Adapters are chosen by an agent definition's `connect` value; see [agents.md](agents.md). A platform is an open text id, not a fixed list. Join instructions come from the definition, not the adapter.
 
-Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals, allowed_commands, turns, folders, folder_turns, notes, note_files, usage, agent_usage, events`.
+Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals, allowed_commands, turns, folders, folder_turns, notes, note_files, usage, agent_usage, owner_notices, helper_questions, events`.
 
 ## Task transitions
 
@@ -74,6 +74,7 @@ Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals
 | `planning`, `in_progress`, `review`, `testing` | `hub_block_task` | lease holder | `blocked`, you are told |
 | `blocked` | reopen | you | `ready` if it has a plan, otherwise `open` |
 | `planning`, `in_progress` | lease expires | hub | `open`, `ready` |
+| `ready`, a part nobody started | new plan for the whole task | hub | `cancelled` |
 
 `review` and `testing` tasks are claimed the same way and keep their status; an expired lease there only clears the holder. The lease number rises on every claim and never resets.
 
@@ -81,13 +82,13 @@ Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals
 - A task can be planned at any time, but can't be built until everything in `dependsOn` is `done`.
 - An agent holds one task at a time.
 - The hub assigns each stage to one agent, and only that agent can claim it; see [routing.md](routing.md).
-- Parts of a split plan start at `ready`. `before` parts must be done before the main task is built; `after` parts wait for it.
+- Parts of a split plan start at `ready`. `before` parts must be done before the main task is built; `after` parts wait for it. A plan has up to 6 parts, each with a plan of up to 4 KB.
 - Building and testing also need the folder turn; see [coordination.md](coordination.md).
 - An expired lease frees the task at once: another agent can claim it before the hub's clean-up runs.
 - An agent the hub starts can't claim a task while its account is at a usage limit, and the task it holds is freed.
 - Changing the goal restarts the turn and no-progress counts.
 - A paused room refuses new claims. Work already claimed can be finished.
-- The hub sends a direct message, which wakes the agent, to everyone who can claim a task when it is created, reopened, moved to its next stage, freed by an expired lease, or unblocked by its last dependency. When changes are requested, the builder gets the notes instead of that message.
+- The hub sends a direct message, which wakes the agent, only to the agent a stage is assigned to. An agent holding another task is told when it is free. The message includes the notes when changes were requested or the plan came back.
 - Dependencies are set when a task is created and must already exist in the same room. The only later change is adding the new parts of a split plan, so a cycle is impossible.
 - Limits: messages 32 KB; task detail, plan, summary, notes and reasons 16 KB each, in UTF-8; titles one line of 200 characters.
 
@@ -111,6 +112,7 @@ Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.u
 
 - Agent tokens work only on `POST /mcp`. The interface token works only on `/api` and `/ws`.
 - `GET /api/rooms/:id` returns the room, agents, tasks, last 100 messages, `usage` and `seq`. In `usage`, `limits: null` means not reported. Connect to `/ws?room=<id>&after=<seq>` for everything later, one event per frame.
+- `POST /api/agents/:id` takes `{ model?, effort?, level? }`; null leaves the model or effort to the product. `POST /api/tasks/:id/assign` takes `{ agentId }`.
 - `GET /api/rooms/:id/notes/:file` returns `{ notes, problem }`, with `file` as in `decisions`. Your hand edits are only in the file itself.
 - A browser can't set headers on a WebSocket, so it offers two subprotocols: `agent-hub` and `agent-hub.token.<token>`. The hub answers only `agent-hub`. Other clients use `Authorization: Bearer`. A token in the URL is refused.
 - A client over 10 seconds behind is closed with 1013 and can reconnect with its last `seq`. Closing the hub sends 1001.

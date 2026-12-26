@@ -109,6 +109,30 @@ test('agent can have several roles, each kept once, and needs at least one', () 
   expect(codeOf(() => add('b', ['boss' as Role]))).toBe('invalid');
 });
 
+test('model, effort and level are kept, changed and checked', () => {
+  const { ctx, rooms, room } = setup();
+  const base = { roomId: room.id, platform: 'fake', roles: ['builder' as const], mode: 'hub' as const };
+  expect(rooms.addAgent({ ...base, name: 'plain' })).toMatchObject({ model: null, effort: null, level: 'standard' });
+  const { id } = rooms.addAgent({ ...base, name: 'big', model: 'anthropic/opus [1m]', effort: 'auto', level: 'strong' });
+  expect(rooms.agent(id)).toMatchObject({ model: 'anthropic/opus [1m]', effort: 'auto', level: 'strong' });
+
+  const changed = rooms.updateAgent(id, { model: null, level: 'light' });
+  expect(changed).toMatchObject({ model: null, effort: 'auto', level: 'light' });
+  const last = () => ctx.events.after(room.id, 0, 100).at(-1);
+  expect(last()).toMatchObject({ type: 'agent.updated', data: { agent: changed } });
+  const failed = rooms.setAgentStatus(id, 'failed', 'Three turns failed');
+  expect(failed).toMatchObject({ status: 'failed', statusReason: 'Three turns failed' });
+  const seq = last()?.seq;
+  rooms.updateAgent(id, { level: 'light' });
+  rooms.setAgentStatus(id, 'failed', 'Three turns failed');
+  for (const changes of [{ model: '' }, { model: '--dangerous' }, { model: 'a\nb' }, { effort: '' }, { effort: 'very high' }]) {
+    expect(codeOf(() => rooms.updateAgent(id, changes)), JSON.stringify(changes)).toBe('invalid');
+    expect(codeOf(() => rooms.addAgent({ ...base, name: 'other', ...changes }))).toBe('invalid');
+  }
+  expect(last()?.seq).toBe(seq);
+  expect(rooms.setAgentStatus(id, 'idle')).toMatchObject({ status: 'idle', statusReason: null });
+});
+
 test('resuming resets the turn and no-progress counts', () => {
   const { ctx, rooms, room } = setup();
   ctx.db.sql.exec('UPDATE rooms SET turns_used = 40, messages_without_progress = 6');

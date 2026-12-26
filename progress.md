@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 05:48 - Work goes to the right agent (Phase 2 task 2b)
+- **Asked:** strong models for major work, smaller models from any company for light work
+- **Changed:** `src/server/{tasks,router,limits,rooms,mcp,http,folder,main,usage,migrations}.ts`, `src/shared/types.ts`, tests, docs. Report: `reports/10-routing.md`
+- **Checked:** build passes; 140 related tests passed, 34 of them again after the last edits; folder turns 15 of 15. Full tests not run
+- **Problems:** suggested levels in agent definitions and Antigravity's group limits aren't used yet
+- **Next:** the scheduler that starts the chosen agents
+
 ## 2026-12-26 05:40 - Connecting any agent (Phase 4 tasks 1 and 2)
 - **Asked:** the hub should work with any agent, not only the main three
 - **Changed:** `src/server/definitions.ts`, `src/agents/*.json`, `src/server/adapters/{acp,process}.ts`, tests, docs; added `@agentclientprotocol/sdk`. Report: `reports/09-any-agent.md`

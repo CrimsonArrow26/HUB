@@ -1,11 +1,6 @@
-import type { Platform, Role } from '../shared/types.ts';
+import { levels, type Level, type Platform, type Role, type Size } from '../shared/types.ts';
 
-/** Weakest first. It belongs to the model, not the company. */
-export const levels = ['light', 'standard', 'strong'] as const;
-export type Level = (typeof levels)[number];
-
-export const sizes = ['light', 'standard', 'major'] as const;
-export type Size = (typeof sizes)[number];
+export { levels };
 
 export type Candidate = {
   id: string;
@@ -30,6 +25,8 @@ export type Stage = {
   changesRequested?: boolean;
   /** Agents that were given this stage and didn't claim it in time. */
   passedOver?: string[];
+  /** Who has the stage now. It keeps it when nobody is a better fit, so work doesn't move between equals. */
+  assignedTo?: string | null;
 };
 
 export type Choice =
@@ -110,6 +107,7 @@ export function pickAgent(stage: Stage, agents: Candidate[]): Choice {
     (a, b) =>
       (role === 'reviewer' ? sameCompany(a) - sameCompany(b) : 0) ||
       Number(isFree(b)) - Number(isFree(a)) ||
+      Number(b.id === stage.assignedTo) - Number(a.id === stage.assignedTo) ||
       usageOrder(a) - usageOrder(b) ||
       (a.lastTaskAt ?? -1) - (b.lastTaskAt ?? -1) ||
       (a.id < b.id ? -1 : 1),

@@ -11,28 +11,39 @@ const TEN_MINUTES = 10 * 60 * 1000;
 const work = { commit: 'abc123', summary: 'Added the cart' };
 
 function setup(dir = tempDir()) {
-  const ctx = testCtx(dir);
+  let ids = 0;
+  // Ids in order, so the agent added first wins when nothing else decides.
+  const ctx = { ...testCtx(dir), newId: () => `id-${String(++ids).padStart(4, '0')}` };
   const rooms = createRooms(ctx);
   const messages = createMessages(ctx);
   const tasks = createTasks(ctx);
   const room = rooms.create({ name: 'Shop', projectPath: tempProject(dir), goal: 'Add a cart' }).id;
-  const addAgent = (name: string, roles: Role | Role[], roomId = room) =>
-    rooms.addAgent({ roomId, name, platform: 'fake', roles: [roles].flat(), mode: 'hub' }).id;
+  const addAgent = (name: string, roles: Role | Role[], roomId = room) => {
+    const { id } = rooms.addAgent({ roomId, name, platform: 'fake', roles: [roles].flat(), mode: 'hub', level: 'strong' });
+    tasks.route(roomId);
+    return id;
+  };
   const [planner, builder, reviewer, tester] = [
     addAgent('pat', 'planner'), addAgent('bo', 'builder'), addAgent('rae', 'reviewer'), addAgent('tia', 'tester'),
   ];
   const create = (title = 'Cart', dependsOn?: string[]) =>
     tasks.create({ roomId: room, title, detail: 'Details', createdBy: 'user', dependsOn }).id;
 
+  /** Claims a task for this agent, whoever the hub picked. */
+  function take(agentId: string, id: string): number {
+    if (tasks.get(id).assignedTo !== agentId) tasks.assign(id, agentId);
+    return tasks.claim(agentId, id).lease;
+  }
+
   /** Takes a task from `open` to the given status, leaving it unclaimed. */
   function advance(id: string, to: 'ready' | 'review' | 'testing' | 'done'): void {
-    if (tasks.get(id).status === 'open') tasks.submitPlan(planner, id, tasks.claim(planner, id).lease, 'The plan');
+    if (tasks.get(id).status === 'open') tasks.submitPlan(planner, id, take(planner, id), 'The plan');
     if (to === 'ready') return;
-    tasks.submit(builder, id, tasks.claim(builder, id).lease, work);
+    tasks.submit(builder, id, take(builder, id), work);
     if (to === 'review') return;
-    tasks.finishCheck(reviewer, id, tasks.claim(reviewer, id).lease, 'pass', '');
+    tasks.finishCheck(reviewer, id, take(reviewer, id), 'pass', '');
     if (to === 'testing') return;
-    tasks.finishCheck(tester, id, tasks.claim(tester, id).lease, 'pass', '');
+    tasks.finishCheck(tester, id, take(tester, id), 'pass', '');
   }
 
   /** Creates a task that has its plan, so its first claim here gets lease 2. */
@@ -53,7 +64,7 @@ function setup(dir = tempDir()) {
   }
   const taskEvents = () => ctx.events.after(room, 0, 1000).filter((event) => event.type === 'task.updated');
   return {
-    ctx, rooms, messages, tasks, room, addAgent, planner, builder, reviewer, tester, create, createReady, advance, takeInbox,
+    ctx, rooms, messages, tasks, room, addAgent, planner, builder, reviewer, tester, create, createReady, advance, take, takeInbox,
     clearInboxes, taskEvents,
   };
 }
@@ -92,7 +103,8 @@ test('task goes from open to done', () => {
 
   expect(tasks.list(room)).toEqual([tasks.get(id)]);
   expect(taskEvents().map((event) => (event.data.task as { status: string }).status)).toEqual([
-    'open', 'planning', 'ready', 'in_progress', 'review', 'review', 'testing', 'testing', 'done',
+    // Each stage begins, gets its agent and is claimed.
+    'open', 'open', 'planning', 'ready', 'ready', 'in_progress', 'review', 'review', 'review', 'testing', 'testing', 'testing', 'done',
   ]);
   expect(taskEvents().at(-1)?.data.task).toEqual(tasks.get(id));
 });
@@ -125,19 +137,18 @@ const claimInThread = `
   })();
 `;
 
-test('two agents claiming one task: exactly one wins', async () => {
+test('one task claimed twice at the same moment: exactly one claim wins', async () => {
   const dir = tempDir();
-  const { ctx, tasks, addAgent, builder, createReady } = setup(dir);
-  const rival = addAgent('ben', 'builder');
+  const { ctx, tasks, builder, createReady } = setup(dir);
   const taskIds = Array.from({ length: 20 }, () => createReady());
   const barrier = new Int32Array(new SharedArrayBuffer(4));
   const src = new URL('../src/server/', import.meta.url).href;
-  const agents = [builder, rival];
-  const threads = agents.map(
-    (agentId) =>
+  // Only the assigned agent can claim, so the race is between two calls by that agent.
+  const threads = [1, 2].map(
+    () =>
       new Worker(claimInThread, {
         eval: true,
-        workerData: { src, path: join(dir, 'hub.db'), agentId, taskIds, at: ctx.clock.now, barrier },
+        workerData: { src, path: join(dir, 'hub.db'), agentId: builder, taskIds, at: ctx.clock.now, barrier },
       }),
   );
   try {
@@ -154,7 +165,7 @@ test('two agents claiming one task: exactly one wins', async () => {
       const outcomes = results.map((result) => result[i]);
       expect(outcomes).toContain(2);
       expect(outcomes).toContain('conflict');
-      expect(tasks.get(id)).toMatchObject({ lease: 2, holderId: agents[outcomes.indexOf(2)] });
+      expect(tasks.get(id)).toMatchObject({ lease: 2, holderId: builder });
     });
   } finally {
     await Promise.all(threads.map((thread) => thread.terminate()));
@@ -277,7 +288,7 @@ test('every transition missing from the table is refused', () => {
 });
 
 test('claiming needs the matching role, and the builder cannot check the work', () => {
-  const { tasks, addAgent, planner, builder, reviewer, create, advance } = setup();
+  const { tasks, addAgent, planner, builder, reviewer, create, advance, take } = setup();
   const id = create();
   expect(() => tasks.claim(reviewer, id)).toThrow(/needs a planner.*you are a reviewer/);
   expect(codeOf(() => tasks.claim(builder, id))).toBe('forbidden');
@@ -286,17 +297,18 @@ test('claiming needs the matching role, and the builder cannot check the work', 
 
   const all = addAgent('max', ['planner', 'builder', 'reviewer', 'tester']);
   const own = create('Own');
-  tasks.submitPlan(all, own, tasks.claim(all, own).lease, 'Mine');
-  tasks.submit(all, own, tasks.claim(all, own).lease, work);
+  tasks.submitPlan(all, own, take(all, own), 'Mine');
+  tasks.submit(all, own, take(all, own), work);
   expect(() => tasks.claim(all, own)).toThrow(/own work/);
-  tasks.finishCheck(reviewer, own, tasks.claim(reviewer, own).lease, 'pass', '');
+  expect(() => tasks.assign(own, all)).toThrow(/own work/);
+  tasks.finishCheck(reviewer, own, take(reviewer, own), 'pass', '');
   expect(() => tasks.claim(all, own)).toThrow(/own work/);
 
   const checked = create('Checked');
-  tasks.submitPlan(all, checked, tasks.claim(all, checked).lease, 'Mine');
+  tasks.submitPlan(all, checked, take(all, checked), 'Mine');
   advance(checked, 'review');
-  expect(tasks.finishCheck(all, checked, tasks.claim(all, checked).lease, 'pass', '').status).toBe('testing');
-  expect(tasks.finishCheck(all, checked, tasks.claim(all, checked).lease, 'pass', '').status).toBe('done');
+  expect(tasks.finishCheck(all, checked, take(all, checked), 'pass', '').status).toBe('testing');
+  expect(tasks.finishCheck(all, checked, take(all, checked), 'pass', '').status).toBe('done');
 });
 
 test('task in another room cannot be claimed or changed', () => {
@@ -337,18 +349,19 @@ test('lease can be renewed until it runs out', () => {
   expect(tasks.submit(builder, mine, 2, work).status).toBe('review');
 });
 
-test('expired leases free their tasks once and wake whoever can claim them', () => {
+test('expired leases free their tasks once and wake whoever is picked next', () => {
   const {
-    ctx, tasks, addAgent, planner, builder, reviewer, tester, create, createReady, advance, takeInbox, clearInboxes, taskEvents,
+    ctx, tasks, addAgent, planner, builder, reviewer, tester, create, createReady, advance, take, takeInbox, clearInboxes, taskEvents,
   } = setup();
   const [planning, building, reviewing] = [create('Planning'), createReady('Building'), createReady('Reviewing')];
-  const [live, untouched] = [createReady('Live'), createReady('Untouched')];
+  const live = createReady('Live');
   advance(reviewing, 'review');
   tasks.claim(planner, planning);
   tasks.claim(builder, building);
   tasks.claim(reviewer, reviewing);
   ctx.clock.now += TEN_MINUTES;
-  tasks.claim(addAgent('ben', 'builder'), live);
+  const other = addAgent('ben', 'builder');
+  take(other, live);
   clearInboxes();
   const eventsBefore = taskEvents().length;
 
@@ -357,16 +370,20 @@ test('expired leases free their tasks once and wake whoever can claim them', () 
   expect(tasks.get(building)).toMatchObject({ status: 'ready', holderId: null, leaseExpiresAt: null, lease: 2 });
   expect(tasks.get(reviewing)).toMatchObject({ status: 'review', holderId: null, leaseExpiresAt: null, lease: 3 });
   expect(tasks.get(live).status).toBe('in_progress');
-  expect(tasks.get(untouched).status).toBe('ready');
-  expect(taskEvents()).toHaveLength(eventsBefore + 3);
+  // Freed, then assigned.
+  expect(taskEvents()).toHaveLength(eventsBefore + 6);
   expect(takeInbox(planner)).toMatchObject([{ taskId: planning, from: 'hub', direct: true }]);
-  expect(takeInbox(builder)).toMatchObject([{ taskId: building, from: 'hub', direct: true }]);
+  // The one that let its lease run out comes last, even if the other is busy. That one hears of it when it is free.
+  expect(tasks.get(building)).toMatchObject({ assignedTo: other, offeredAt: null });
+  expect([...takeInbox(builder), ...takeInbox(other)]).toEqual([]);
   expect(takeInbox(reviewer)).toMatchObject([{ taskId: reviewing, from: 'hub', direct: true }]);
   expect(takeInbox(tester)).toEqual([]);
 
   expect(tasks.expire()).toEqual([]);
-  expect(takeInbox(builder)).toEqual([]);
+  expect(taskEvents()).toHaveLength(eventsBefore + 6);
   expect(tasks.claim(reviewer, reviewing)).toEqual({ lease: 4 });
+  tasks.submit(other, live, tasks.get(live).lease, work);
+  expect(takeInbox(other)).toMatchObject([{ taskId: building, from: 'hub', direct: true }]);
 });
 
 test('expired review can be claimed before expire() runs', () => {
@@ -412,7 +429,7 @@ test('dependency that is missing or in another room is refused', () => {
   expect(tasks.list(room).map((task) => task.title)).toEqual(['Here']);
 });
 
-test('requested changes make the task ready again and message the builder', () => {
+test('requested changes make the task ready again and message only the builder', () => {
   const { tasks, addAgent, builder, reviewer, tester, create, advance, takeInbox, clearInboxes } = setup();
   const otherBuilder = addAgent('ben', 'builder');
   const id = create();
@@ -426,7 +443,7 @@ test('requested changes make the task ready again and message the builder', () =
     const inbox = takeInbox(builder);
     expect(inbox).toMatchObject([{ from: 'hub', direct: true, taskId: id }]);
     expect(inbox[0]?.text).toContain('Total is wrong');
-    expect(takeInbox(otherBuilder)).toMatchObject([{ from: 'hub', direct: true, taskId: id }]);
+    expect(takeInbox(otherBuilder)).toEqual([]);
   };
   advance(id, 'review');
   requestChanges(reviewer);
@@ -434,8 +451,8 @@ test('requested changes make the task ready again and message the builder', () =
   requestChanges(tester);
 });
 
-test('returning a task sends the reason to the planner who wrote the plan', () => {
-  const { tasks, addAgent, planner, builder, reviewer, create, advance, takeInbox, clearInboxes } = setup();
+test('returning a task sends the reason to the planner who is picked', () => {
+  const { ctx, tasks, addAgent, planner, builder, reviewer, create, advance, takeInbox, clearInboxes } = setup();
   const otherPlanner = addAgent('pam', 'planner');
   const id = create();
   advance(id, 'review');
@@ -445,21 +462,23 @@ test('returning a task sends the reason to the planner who wrote the plan', () =
   expect(tasks.returnToPlanner(reviewer, id, review, 'Misses refunds')).toMatchObject({
     status: 'open', holderId: null, plan: 'The plan', plannerId: planner, notes: 'Misses refunds',
   });
-  const inbox = takeInbox(planner);
+  // Longest without a task.
+  const inbox = takeInbox(otherPlanner);
   expect(inbox).toMatchObject([{ from: 'hub', direct: true, taskId: id }]);
   expect(inbox[0]?.text).toContain('Misses refunds');
-  expect(takeInbox(otherPlanner)).toMatchObject([{ from: 'hub', direct: true, taskId: id }]);
+  expect(takeInbox(planner)).toEqual([]);
 
+  ctx.clock.now += 1;
   const { lease } = tasks.claim(otherPlanner, id);
   expect(tasks.get(id)).toMatchObject({ plan: 'The plan', plannerId: planner, notes: 'Misses refunds' });
   expect(tasks.submitPlan(otherPlanner, id, lease, 'With refunds')).toMatchObject({
     status: 'ready', plan: 'With refunds', plannerId: otherPlanner, notes: null,
   });
   tasks.returnToPlanner(builder, id, tasks.claim(builder, id).lease, 'Still unclear');
-  expect(takeInbox(otherPlanner).at(-1)?.text).toContain('Still unclear');
+  expect(takeInbox(planner).at(-1)?.text).toContain('Still unclear');
 });
 
-test('each step wakes the agents who can take the next one, once', () => {
+test('each step wakes the one agent who was picked for the next one, once', () => {
   const { messages, tasks, addAgent, planner, builder, reviewer, tester, create, clearInboxes } = setup();
   const secondReviewer = addAgent('ray', 'reviewer');
   const agents = { planner, builder, reviewer, secondReviewer, tester };
@@ -480,7 +499,7 @@ test('each step wakes the agents who can take the next one, once', () => {
   tasks.claim(builder, id);
   expect(woken()).toEqual([]);
   tasks.submit(builder, id, 2, work);
-  expect(woken()).toEqual(['reviewer', 'secondReviewer']);
+  expect(woken()).toEqual(['reviewer']);
   tasks.finishCheck(reviewer, id, tasks.claim(reviewer, id).lease, 'pass', '');
   expect(woken()).toEqual(['tester']);
   tasks.block(tester, id, tasks.claim(tester, id).lease, 'No browser');
@@ -592,7 +611,7 @@ test('stage nobody can take is reported to the owner once', () => {
   const tasks = createTasks(ctx);
   const room = rooms.create({ name: 'Shop', projectPath: tempProject(), goal: '' }).id;
   const add = (name: string, ...roles: Role[]) =>
-    rooms.addAgent({ roomId: room, name, platform: 'fake', roles, mode: 'hub' }).id;
+    rooms.addAgent({ roomId: room, name, platform: 'fake', roles, mode: 'hub', level: 'strong' }).id;
   const told = () =>
     ctx.events.after(room, 0, 1000).flatMap(({ type, data }) => {
       const message = data.message as Message | undefined;
@@ -604,8 +623,8 @@ test('stage nobody can take is reported to the owner once', () => {
   expect(told()).toMatchObject([{ from: 'hub', taskId: id, text: expect.stringMatching(/Cart.*Add a planner/) }]);
 
   const maker = add('max', 'planner', 'builder', 'reviewer');
+  tasks.route(room);
   expect(tasks.claimable(maker).map((task) => task.id)).toEqual([id]);
-  tasks.tellWaiting(maker);
   expect(inbox(maker)).toEqual([id]);
   tasks.submitPlan(maker, id, tasks.claim(maker, id).lease, 'The plan');
   expect(told()).toHaveLength(1);
@@ -616,21 +635,20 @@ test('stage nobody can take is reported to the owner once', () => {
   expect(told()).toHaveLength(2);
 
   const tester = add('tia', 'tester');
-  tasks.tellWaiting(tester);
+  tasks.route(room);
   expect(inbox(tester)).toEqual([]);
   const reviewer = add('rae', 'reviewer');
-  tasks.tellWaiting(reviewer);
+  tasks.route(room);
   expect(inbox(reviewer)).toEqual([id]);
 
   tasks.claim(reviewer, id);
   const second = add('ray', 'reviewer');
-  tasks.tellWaiting(second);
-  expect(tasks.claimable(second)).toEqual([]);
   ctx.clock.now += TEN_MINUTES;
-  expect(tasks.claimable(second).map((task) => task.id)).toEqual([id]);
-  tasks.tellWaiting(second);
+  tasks.route(room);
+  expect(tasks.claimable(second)).toEqual([]);
   expect(inbox(second)).toEqual([]);
   tasks.expire();
+  expect(tasks.claimable(second).map((task) => task.id)).toEqual([id]);
   expect(inbox(second)).toEqual([id]);
   expect(told()).toHaveLength(2);
 });

@@ -131,6 +131,13 @@ describe('choosing the agent', () => {
     expect(skip([standard, strong], 'standard', 'strong')).toMatchObject({ agentId: 'standard' });
   });
 
+  test('the agent that has the stage keeps it unless another is a better fit', () => {
+    const pick = (...agents: Candidate[]) => pickAgent(stage('builder', 'standard', { assignedTo: 'b' }), agents).agentId;
+    expect(pick(agent('a', { limit: used(1) }), agent('b', { limit: used(70) }))).toBe('b');
+    expect(pick(agent('a'), agent('b', { state: 'busy' }))).toBe('a');
+    expect(pick(agent('a'), agent('b', { level: 'strong' }))).toBe('a');
+  });
+
   test('same input always gives the same choice and reason, whatever the order', () => {
     const agents = [strong, light, standard, agent('b'), agent('a', { limit: used(40.4) }), agent('c', { state: 'busy' })];
     const input = JSON.stringify(agents);

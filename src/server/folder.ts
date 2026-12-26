@@ -213,8 +213,8 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       const task = all.find((other) => other.id === taskId);
       return {
         agentId, since, passes,
-        changesRequested: task !== undefined && ['ready', 'in_progress'].includes(task.status) && task.notes !== null,
-        unblocks: all.filter((other) => other.status !== 'done' && other.dependsOn.includes(taskId)).length,
+        changesRequested: task?.changesRequested ?? false,
+        unblocks: all.filter((other) => !['done', 'cancelled'].includes(other.status) && other.dependsOn.includes(taskId)).length,
       };
     });
   }
@@ -637,7 +637,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
   function stillWants({ agentId, taskId }: TurnRow): boolean {
     const task = tasks.get(taskId);
     const heldByOther = task.holderId !== null && task.holderId !== agentId && task.leaseExpiresAt! > now();
-    return !heldByOther && task.status !== 'done' && task.status !== 'blocked';
+    return !heldByOther && !['done', 'blocked', 'cancelled'].includes(task.status);
   }
 
   /** A copy for agents to read. The database decides who has the turn. */
@@ -993,7 +993,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
         const changed = await whatChanged(git, row);
         if (changed) return { ok: false, reason: changed };
         const all = tasks.list(roomId);
-        const unfinished = all.filter((task) => task.status !== 'done').map(({ id, title, status }) => ({ id, title, status }));
+        const unfinished = all.filter((task) => !['done', 'cancelled'].includes(task.status)).map(({ id, title, status }) => ({ id, title, status }));
         if (unfinished.length > 0 && !evenIfUnfinished) {
           return { ok: false, reason: `${unfinished.length} ${unfinished.length === 1 ? 'task is' : 'tasks are'} not finished.`, unfinished };
         }

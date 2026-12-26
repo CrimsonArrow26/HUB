@@ -41,9 +41,11 @@ export async function startHub({ port, dataDir }: Config): Promise<Hub> {
       const writeNotes = () => attempt('Writing shared notes', notes.writePending);
       // Before any agent connects: finishes notes that a crash interrupted.
       writeNotes();
+      // Nobody could claim a task while the hub was off.
+      tasks.restartWaits();
       const url = await startServer(app, reserved);
       const timer = setInterval(() => {
-        attempt('Freeing expired tasks', tasks.expire);
+        attempt('Freeing and assigning tasks', tasks.expire);
         attempt('Forgetting old usage figures', usage.expire);
         writeNotes();
       }, CLEAN_UP_EVERY_MS);
