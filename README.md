@@ -18,8 +18,9 @@ Agent Hub runs on your own PC and uses the agents you are already signed in to.
 
 - **Any agent.** The hub starts Claude Code, Codex, Antigravity and agents that speak the Agent Client Protocol, such as OpenCode. Anything else that can use MCP or run a command can join from its own window, IDEs included.
 - **One project folder, one turn.** Only the agent whose turn it is may change files. The others read. Each turn's work becomes one commit under that agent's name.
-- **Plan first.** Every task is planned before it is built. Stronger models get the major work, smaller ones the light work.
+- **Plan first.** Every task is planned before it is built. Stronger models get the major work, smaller ones the light work, also within one product: Claude can plan a small change with a small model and a large one with its strongest.
 - **Shared terminal.** Everyone sees every command and its output. A dev server passes to the next agent when its own can't go on. A short list of safe commands runs at once, the rest wait for your click.
+- **A walkthrough, not a wall of logs.** While an agent works you see one line with its current step. When it finishes, it tells you what it did, and `/logs` has every step and command.
 - **Shared notes.** Decisions, risks, questions and findings are kept in `.hub/`, each entry with the agent's name and the time. They are committed with the work, unless you choose to keep them on your PC.
 - **Usage limits** of every agent that reports them, with reset times.
 - **Your choice of interface:** a feed or a dashboard in the terminal, or a graphical one in its own window or the browser.
@@ -75,6 +76,17 @@ Type these in the room. Typing `/` lists all commands, and the list narrows as y
 
 Approve or deny commands as they come up, in the terminal, or in a window with `/app`. When the tasks are done, `/merge` puts the work on your branch. Your branch doesn't change before that.
 
+### Update
+
+```powershell
+cd C:\path\to\HUB
+git pull
+npm install
+npm run build
+```
+
+The next time you run `hub`, it restarts itself with the new version if no agent or command is running.
+
 ### If something doesn't work
 
 | Problem | Try |
@@ -96,7 +108,8 @@ Approve or deny commands as they come up, in the terminal, or in a window with `
 | Ctrl+Backspace | Delete the word before the cursor |
 | `/tasks`, `/runs`, `/usage`, `/notes` | See tasks, commands, usage limits and shared notes |
 | `/logs claude` | See every step and command of an agent's latest turn |
-| `/run <id>` | See what one command printed |
+| `/run <id>`, `/end <id>` | See what one command printed, or stop it |
+| `/diff <task>` | See what changed for a task |
 | `/terminals` | Watch one pane per working agent |
 | `/pause`, `/resume` | Pause and resume the room |
 | `/add claude`, `/stop claude`, `/remove claude` | Add an agent or bring a stopped one back, stop it, or take it out of the room and free its name |
@@ -114,9 +127,9 @@ Approve or deny commands as they come up, in the terminal, or in a window with `
 
 Agents' messages, plans and notes keep their form in both interfaces: headings, lists, tables, code and coloured changes. Each agent has its own colour, and Antigravity is always cyan. What you write is white on dark graphite.
 
-While an agent works, the room shows one line with its current step and time. When it finishes, you get its walkthrough of the work and a count of steps and commands. Commands no longer scroll past; `/logs` has them. Requests for your approval and errors still appear at once.
+While an agent works, the room shows one line with its current step and time. When it finishes, you get its walkthrough of the work and a count of steps and commands. `/logs` lists them. Requests for your approval and errors still appear at once.
 
-![An agent's message in the terminal](docs/images/message.png)
+![Your message, an agent's answer and its walkthrough in the terminal](docs/images/message.png)
 
 To stop a running command, type `/end` and a space. The hub lists the running commands with their ids, and a word of the command finds it too. `/runs` lists every command.
 
@@ -179,6 +192,7 @@ All on one PC, on 2026-12-26.
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |
 | Two tasks by real agents (Claude, Codex, Antigravity), hub killed during the first build | Both done and merged with one commit each |
+| A small docs task by Claude and Antigravity | Planned, built, reviewed and tested without asking for an approval |
 | Browser during a command that prints endlessly | Slowest frame 14 ms |
 
 These were small tasks in a sample project. Large projects, long sessions and running out of a usage limit midway haven't been tried with real agents, and no IDE has been connected yet.
