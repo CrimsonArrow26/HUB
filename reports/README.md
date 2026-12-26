@@ -4,6 +4,7 @@ One report for each finished piece of work, newest first. `progress.md` is the s
 
 | Report | Covers |
 |---|---|
+| [07](07-antigravity.md) | Antigravity connection |
 | [06](06-notes-and-usage.md) | Shared notes and usage limits |
 | [05](05-shared-terminal.md) | Shared terminal |
 | [04](04-files-and-command-rules.md) | File tools and command rules |

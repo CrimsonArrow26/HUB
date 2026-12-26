@@ -31,11 +31,11 @@ Read `docs/agents.md` first. Comes after Phase 3 because permission requests nee
 ### Task 3, parallel: Antigravity adapter
 **Files:** `src/server/adapters/antigravity.ts` and test. Same list as the Claude adapter, plus:
 
-- [ ] `SUCCESS with denied_actions is a failure`
-- [ ] `owner's global settings are never used`
-- [ ] `workspace files never appear in git status, and existing entries are kept`
-- [ ] `usage reads agy usage --json`, and gives null if the format is unknown
-- [ ] `TEMP and TMP point to the agent's private folder`
+- [x] `SUCCESS with denied_actions is a failure`
+- [x] `owner's global settings are never used`
+- [x] `workspace files never appear in git status, and existing entries are kept`
+- [x] `usage reads agy usage --json`, and gives null if the format is unknown
+- [x] `TEMP and TMP point to the agent's private folder`
 
 ### Task 4: agent check and control labels
 **Files:** `src/server/check.ts`, `tests/check.test.ts`; fixtures that behave well, ask first, and run commands without asking

@@ -90,7 +90,7 @@ One Node process. State changes and their event are written in the same transact
 - Listens on `127.0.0.1` only and checks `Host` and `Origin`.
 - Each agent has its own token, which sets its identity; agents can't choose a sender name. Only the UI token can approve, merge or change limits.
 - Tokens are stored hashed, never logged, and removed from command environments.
-- No changes to your global Claude, Codex or Antigravity settings. Claude gets `--mcp-config`, Codex gets `-c` overrides plus an environment variable, Antigravity gets a git-excluded `.agents/mcp_config.json` in the project.
+- No changes to your global Claude, Codex or Antigravity settings. Claude gets `--mcp-config`, Codex gets `-c` overrides plus an environment variable, Antigravity gets a private folder per agent in the hub's data folder.
 - Text from other agents is labelled as untrusted in each prompt.
 
 ## Terminal UI

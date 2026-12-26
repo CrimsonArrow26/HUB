@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 05:38 - Antigravity connection (Phase 4 task 3)
+- **Asked:** agents from different products working together
+- **Changed:** `src/server/adapters/antigravity.ts`, its tests and recordings; corrected `docs/protocol.md`, `design.md` and `coordination.md`. Report: `reports/07-antigravity.md`
+- **Checked:** build passes; its 20 tests passed. One live turn by hand with the same settings worked; none through the adapter yet. Full tests not run
+- **Problems:** Antigravity's limits are per model group, so they don't stop or steer its agents yet; an agent with the turn can add `.agents/hooks.json` to the project
+- **Next:** count group limits in routing; watch that file at the end of a turn
+
 ## 2026-12-26 05:34 - Shared notes and usage limits (Phase 2 tasks 2c and 2d)
 - **Asked:** `decisions.md`, `risks.md` and similar files with each entry signed by agent and time; usage limits of all agents
 - **Changed:** `src/server/{notes,usage}.ts`; `hub_add_note`; notes and usage in the API; limited agents wait for their reset. Report: `reports/06-notes-and-usage.md`

@@ -89,7 +89,7 @@ Limits belong to an account, so agents from the same product share one figure.
 |---|---|---|
 | Claude | `rate_limit_event` in its output: 5-hour and 7-day use, with reset times | Seen in real output |
 | Codex | `rate_limits` in its session records, or its app server between turns: 5-hour and weekly use, with reset times | Both seen in real output |
-| Antigravity | `agy usage --json`: weekly and 5-hour remaining | Text version run; JSON not yet |
+| Antigravity | `agy usage --json`: weekly and 5-hour remaining | Run on version 1.6.4 |
 | ACP agents | The protocol covers context size and session cost, not account limits. Shown if the agent sends them | From its documentation |
 | Others | "Not reported" | |
 

@@ -186,7 +186,7 @@ First turn: `codex.exe exec <flags> -`. Resume: `codex.exe exec resume <flags> <
 - Limits aren't in the JSON output. After a turn, read `rate_limits` from the end of that thread's session record. Between turns, `codex app-server` answers `account/rateLimits/read` without a model turn. The two sources can differ by a second in the reset time.
 - `.git/` is documented as read-only for Codex; not tested. `.hub/` is **not** protected, so the hub must check it when a turn ends.
 
-### Antigravity 1.6.3
+### Antigravity 1.6.4
 
 Environment: `AGY_CLI_DISABLE_AUTO_UPDATE=1`, and `TEMP` and `TMP` set to a private folder. Send the prompt on stdin as one line, `{"event":"user","message":{"content":"..."}}`, then close stdin.
 
@@ -195,13 +195,18 @@ agy --no-server --settings <file> --gemini_dir=<absolute private folder> --agent
   --input-format stream-json --output-format stream-json [--conversation <id>]
 ```
 
-- Workspace `.agents/mcp_config.json`: `{"mcpServers":{"hub":{"serverUrl":"<hub>/mcp","headers":{"Authorization":"Bearer <token>"}}}}`.
-- Workspace `.agents/agents/hubworker/agent.md` lists only file tools, with `excludeDefaultComponents: true` and `commandExecutionPolicy: off`.
-- Settings: `toolPermission: "request-review"`, `allowNonWorkspaceAccess: false`, `sharedServer: "off"`; allow `mcp(hub/<tool>)` and `write_file(<project folder>)`, the last only with the turn; deny `command(*)`, `execute_url(*)` and `read_url(*)`.
+- Each agent's private folder is `<data folder>/antigravity/agents/<agent id>`. Start the program in its empty `work` folder, never in the project: there it loads the project's hooks and accepts a project agent with our agent's name. Nothing is written in the project.
+- `config`, `work` and `tmp` are rebuilt every turn, and the file with the token is removed afterwards.
+- `config/mcp_config.json`: `{"mcpServers":{"hub":{"serverUrl":"<hub>/mcp","headers":{"Authorization":"Bearer <token>"}}}}`.
+- `config/agents/hubworker/agent.md` lists only `read_file`, plus `write_file` and `edit_file` with the turn, with `excludeDefaultComponents: true` and `commandExecutionPolicy: off`.
+- Settings: `toolPermission: "request-review"`, `allowNonWorkspaceAccess: false`, `sharedServer: "off"`; allow `mcp(hub/<tool>)` and `write_file(<project folder>)`, the last only with the turn; deny `command(*)`, `execute_url(*)`, `read_url(*)`, reading `config`, and writing to `.hub`, `.git` and the private folder. `useG1Credits: false` keeps paid credits unused.
 - Always pass settings: this PC's own Antigravity settings approve everything.
 - `--gemini_dir` is undocumented. It keeps personal rules, skills, hooks and servers out, and holds the conversations, so reuse it on resume. Sign-in still works.
 - With the normal temp folder, Antigravity could write anywhere under it despite the settings.
 - Id: `conversation_id`. Text: `step_update` with `step_type: "agent_response"`. Tool calls: `step_type: "tool"`.
-- Success means `result.status` is not `ERROR`, the exit code is 0 **and** `denied_actions` is empty. A blocked permission still reports `SUCCESS`.
+- Success means `result.status` is not `ERROR`, the exit code is 0 **and** `denied_actions` is empty. An action no rule covers ends the turn with `SUCCESS`, exit code 0 and `denied_actions`. A deny rule only gives a tool step with `state: "ERROR"`, and the turn continues.
 - `init.tools` lists the shell even when it is removed, so it proves nothing.
+- An unreachable hub gives no error. The sign of a connection is a file in `antigravity-cli/mcp/hub/` in the private folder.
+- Lost session: exit code 1 and `conversation "<id>" not found`.
+- Usage: `command.data.groups[].buckets[]` with `window` (`weekly` or `5h`), `remaining_fraction` and `reset_time`.
 - "DONE" on a write isn't proof; the hub checks the folder.
