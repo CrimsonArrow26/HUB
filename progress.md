@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 06:53 - Crash recovery (Phase 8)
+- **Asked:** complete the project, with a report, commit and push for each piece
+- **Changed:** `src/server/recover.ts`, second migration, `process.ts`, `codex.ts`, `terminal.ts`, `main.ts`, crash and recovery tests, docs. Report: `reports/19-crash-recovery.md`
+- **Checked:** build passes; full tests 762 of 763, then 763 of 763; a real hub killed 20 times
+- **Problems:** the first version could not find agents behind a `.cmd` file, fixed; one mistake in the crash test, fixed
+- **Next:** final run with real agents, README
+
 ## 2026-12-26 06:43 - Web interface and merged test run (Phase 7)
 - **Asked:** a web interface next to the terminal one; tests merged into one run after a major change
 - **Changed:** `src/web/`, `vite.config.ts`, static files in `http.ts`, `src/client/turns.ts`, new `tests/join.test.ts` and `tests/client.test.ts`, docs. Report: `reports/18-web-interface.md`

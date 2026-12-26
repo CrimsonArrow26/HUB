@@ -4,6 +4,7 @@ One report for each finished piece of work, newest first. `progress.md` is the s
 
 | Report | Covers |
 |---|---|
+| [19](19-crash-recovery.md) | Crash recovery |
 | [18](18-web-interface.md) | Web interface and merged test run |
 | [17](17-terminal-interface.md) | Terminal interface |
 | [16](16-sessions-you-open.md) | Agents and IDEs you open yourself |

@@ -6,7 +6,9 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 - **After a major change** (a finished phase, or parts being connected): everything under "Next run", then the full `npm test`. Fix what fails, then run it again.
 - New work still comes with automated tests. One test covers similar cases, usually as a table.
 
-## Next run: after phase 8
+## Next run: after the next major change
+
+Run on 2026-12-26, after crash recovery: full `npm test` (763 of 763), with a hub killed 20 times.
 
 Run on 2026-12-26, after the interfaces: full `npm test` (758 of 758) with new tests for joined sessions, commands, reconnecting and sign-in; the web interface in Chrome.
 
@@ -14,7 +16,6 @@ Run on 2026-12-26, after the interfaces: full `npm test` (758 of 758) with new t
 |---|---|
 | Routing: two builders and a stage unclaimed for 5 minutes; the only strong builder at its limit with major work waiting; your assignment to a weaker agent kept over a restart; a task split, sent back to the planner and split again | Moves once, one message, assigned after the reset, no duplicate parts |
 | Agent check through the API and scheduler: check, confirm, start; close the hub during a check; change a definition before confirming | Labels are enforced, nothing left behind |
-| Stop the hub in the middle of that task and restart | Leases, unfinished turns, notes and commits recover |
 | One tampering run: an agent changes `.hub/`, `.git/config` and hooks during its turn | Codex can edit `.hub/`; hub commits must not start planted programs |
 | Folder turns: two hubs on one database; a linked worktree, submodules and Git LFS; a large repository; another program holding `.git/index.lock`; the hub stopped while opening or closing a room | One holder, no lost work, clear refusals |
 | Notes: stop the hub while it writes one; add some between turns; project folder read-only or on a disconnected drive | Nothing lost or doubled, no false outside change, and a slow drive doesn't stall the hub |
@@ -43,4 +44,3 @@ Uses the owner's limits, so each product gets as few turns as possible.
 | Check | Covers |
 |---|---|
 | Web and terminal interfaces at narrow and wide sizes, then `ux-audit` | Both interfaces |
-| Stop the hub during a turn, a claim and a command | Crash recovery |

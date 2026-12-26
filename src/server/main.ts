@@ -6,6 +6,7 @@ import { openDb } from './db.ts';
 import { createEvents } from './events.ts';
 import { buildServer, reservePort, startServer } from './http.ts';
 import { createNotes } from './notes.ts';
+import { lockData, trackProcesses } from './recover.ts';
 import { createRooms } from './rooms.ts';
 import { createTasks } from './tasks.ts';
 import { createServices, type ServiceOptions } from './services.ts';
@@ -27,9 +28,13 @@ export async function startHub({ port, dataDir, codexPath }: Config, replace: Pa
     if (error.code !== 'EADDRINUSE') throw error;
     throw new Error(`Port ${port} is already in use, probably by another Agent Hub. Use that one, or set AGENT_HUB_PORT to a different port.`);
   });
+  let unlock = () => {};
   try {
+    unlock = lockData(dataDir);
     const db = openDb(join(dataDir, 'hub.db'));
+    let untrack = () => {};
     try {
+      untrack = await trackProcesses(db);
       const now = Date.now;
       const ctx = { db, events: createEvents(db, now), now, newId: randomUUID, auth: createAuth(db, dataDir) };
       let url = '';
@@ -77,15 +82,19 @@ export async function startHub({ port, dataDir, codexPath }: Config, replace: Pa
           clearInterval(usageTimer);
           await services.close();
           await app.close();
+          untrack();
           db.close();
+          unlock();
         },
       };
     } catch (error) {
+      untrack();
       db.close();
       throw error;
     }
   } catch (error) {
     reserved.close();
+    unlock();
     throw error;
   }
 }

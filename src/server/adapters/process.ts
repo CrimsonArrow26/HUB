@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFile, spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { lstatSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 
@@ -218,6 +218,35 @@ export async function stopTree(pid: number): Promise<void> {
   });
 }
 
+export type ProcessWatcher = {
+  /** `from` and `to` are the times just before and after Windows created the process. */
+  started(pid: number, from: number, to: number): void;
+  ended(pid: number): void;
+};
+
+const watchers = new Set<ProcessWatcher>();
+
+/** Reports programs that could outlive a crash of the hub. Returns a function that ends the watching. */
+export function watchProcesses(watcher: ProcessWatcher): () => void {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+}
+
+/** Tells the watchers about a program the hub started just now. Call the result once it has exited. */
+export function noteProcess(pid: number, from: number): () => void {
+  const to = Date.now();
+  for (const watcher of watchers) watcher.started(pid, from, to);
+  return () => {
+    for (const watcher of watchers) watcher.ended(pid);
+  };
+}
+
+/** `noteProcess` for a child, from right after `spawn`. */
+export function noteChild(child: ChildProcess, from: number): void {
+  // Without a PID it never started.
+  if (child.pid !== undefined) child.once('exit', noteProcess(child.pid, from));
+}
+
 /** Set by a session the hub may have been started from. Owner settings for a product are kept, such as CODEX_API_KEY. */
 const SESSION_VARIABLES = /^(CLAUDE.*|ANTHROPIC.*|AGENT_HUB_.*|HUB_TOKEN|AI_AGENT|CODEX_(?!(API_KEY|ACCESS_TOKEN|HOME|CA_CERTIFICATE)$).*)$/i;
 
@@ -315,12 +344,14 @@ async function start(file: string, args: string[], cwd: string, env: Env): Promi
   }
   const command = toCommand(locate(file, env), args, env);
   try {
+    const from = Date.now();
     const child = spawn(command.file, command.args, {
       cwd,
       env: command.env,
       windowsHide: true,
       windowsVerbatimArguments: command.verbatim,
     });
+    noteChild(child, from);
     await new Promise((started, failed) => child.once('spawn', started).once('error', failed));
     return child;
   } catch (error) {
@@ -481,7 +512,7 @@ function quoteForBatch(arg: string): string {
   return /^[\w.:\\/-]+$/.test(arg) ? arg : `"${arg.replace(/\\+$/, '$&$&')}"`;
 }
 
-function systemProgram(name: string): string {
+export function systemProgram(name: string): string {
   return join(process.env.SystemRoot || 'C:\\Windows', 'System32', name);
 }
 

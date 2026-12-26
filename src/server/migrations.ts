@@ -284,4 +284,12 @@ export const migrations: readonly string[] = [
   ) STRICT;
   CREATE INDEX events_by_room ON events (room_id, seq);
   `,
+  `
+  CREATE TABLE processes ( -- agent and command programs that run now; what a crash leaves is stopped at the next start
+    pid INTEGER NOT NULL,
+    started_from INTEGER NOT NULL, -- the real clock just before and after it was created
+    started_to INTEGER NOT NULL,
+    seen_at INTEGER NOT NULL -- when it was last known to run
+  ) STRICT;
+  `,
 ];

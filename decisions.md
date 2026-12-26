@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-26 - An approval that waits during a crash is closed
+The plan was to keep it open. The agent that asked is gone by then, so approving it would run a command nobody waits for. The agent is told and asks again if it still needs it.
+
+## 2026-12-26 - One hub per data folder, held by a database lock
+A second hub on another port would take the first one's agents for leftovers and stop them. Windows frees the lock however the hub ends, so unlike a file with a process number it can't go stale.
+
 ## 2026-12-26 - The hub serves the web files itself
 It reads the built files once at start and answers only for those. `@fastify/static` was added and removed again: it maps addresses to files on disk, which needs care about paths outside the folder, for no gain with six files.
 

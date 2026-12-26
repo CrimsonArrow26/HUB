@@ -4,7 +4,7 @@ import { extname, isAbsolute, join } from 'node:path';
 import type { Worker } from 'node:worker_threads';
 import { spawn, type IPty } from 'node-pty';
 import { HubError, type RunStatus } from '../shared/types.ts';
-import { cleanEnv, redact, stopTree, type Env } from './adapters/process.ts';
+import { cleanEnv, noteProcess, redact, stopTree, type Env } from './adapters/process.ts';
 import type { Ctx } from './rooms.ts';
 
 export type Run = {
@@ -519,9 +519,12 @@ const knownWorkers = new WeakSet<Worker>();
  */
 function openTerminal(program: Program, options: { cwd: string; size: Size; env: Record<string, string> }, on: TerminalEvents) {
   let pty: IPty;
+  let ended: () => void;
   try {
     const { cwd, env, size } = options;
+    const from = Date.now();
     pty = spawn(program.file, program.args, { cwd, env, ...size, useConptyDll: true });
+    ended = noteProcess(pty.pid, from);
   } catch (error) {
     endFailedWorker();
     throw error;
@@ -551,6 +554,7 @@ function openTerminal(program: Program, options: { cwd: string; size: Size; env:
   const { _$onProcessExit: exited } = agent;
   agent._$onProcessExit = (code) => {
     exited.call(agent, code);
+    ended();
     // Windows exit codes have no sign.
     on.onExit(code >>> 0);
   };
