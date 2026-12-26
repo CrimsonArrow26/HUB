@@ -171,8 +171,8 @@ test('unexpected failure is logged but not shown', async () => {
 });
 
 test('owner runs a room over HTTP', async () => {
-  const { api, auth, ctx, messages, tasks } = await testServer();
-  const created = await api('POST', '/api/rooms', { name: 'Blog', projectPath: 'C:\\my blog' });
+  const { api, auth, ctx, messages, rooms, tasks } = await testServer();
+  const created = await api('POST', '/api/rooms', { name: 'Blog', projectPath: tempDir() });
   expect(created).toMatchObject({ status: 201, body: { room: { name: 'Blog', goal: '' } } });
   const path = `/api/rooms/${created.body.room.id}`;
 
@@ -181,8 +181,14 @@ test('owner runs a room over HTTP', async () => {
   const agent = { name: 'pat', platform: 'opencode', roles: ['planner', 'reviewer'], mode: 'joined' };
   const added = await api('POST', `${path}/agents`, agent);
   expect(added).toMatchObject({ status: 201, body: { agent } });
-  const { agent: { id: agentId }, token } = added.body;
+  const { agent: { id: agentId }, join: { sessionFile } } = added.body;
+  const { token } = JSON.parse(readFileSync(sessionFile, 'utf8'));
+  expect(JSON.stringify(added.body)).not.toContain(token);
   expect(auth.identify(`Bearer ${token}`)).toEqual({ kind: 'agent', agentId, roomId: created.body.room.id });
+  // It gets work once it has called.
+  expect(messages.pending(agentId)).toEqual([]);
+  rooms.seen(agentId);
+  tasks.route(created.body.room.id);
   expect(messages.pending(agentId)).toMatchObject([{ from: 'hub', taskId: task.body.task.id, direct: true }]);
   expect(await api('POST', `${path}/agents`, agent)).toMatchObject({ status: 409, body: { error: 'conflict' } });
 
@@ -207,12 +213,14 @@ test('owner runs a room over HTTP', async () => {
 });
 
 test('owner sets levels and models, and assigns a stage', async () => {
-  const { api, room, tasks, messages } = await testServer();
+  const { api, room, rooms, tasks, messages } = await testServer();
   const agent = { platform: 'fake', roles: ['planner'], mode: 'joined' };
   const add = async (name: string, more: object) => (await api('POST', `/api/rooms/${room}/agents`, { ...agent, name, ...more })).body.agent;
   const big = await add('big', { model: 'opus', effort: 'auto', level: 'strong' });
   const small = await add('small', { level: 'light' });
   expect([big, small]).toMatchObject([{ model: 'opus', effort: 'auto', level: 'strong' }, { model: null, effort: null, level: 'light' }]);
+  // Joined agents are away until their first call.
+  for (const { id } of [big, small]) rooms.seen(id);
   const { task } = (await api('POST', `/api/rooms/${room}/tasks`, { title: 'Cart', detail: 'x', size: 'major' })).body;
   expect(task).toMatchObject({ size: 'major', assignedTo: big.id });
   expect(await api('POST', `/api/tasks/${task.id}/assign`, { agentId: small.id })).toMatchObject({

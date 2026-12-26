@@ -6,9 +6,9 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 - **After a major change** (a finished phase, or parts being connected): everything under "Next run", then the full `npm test`. Fix what fails, then run it again.
 - New work still comes with automated tests. One test covers similar cases, usually as a table.
 
-## Next run: after the terminal and web interfaces
+## Next run: after phase 8
 
-Run on 2026-12-26: full `npm test`, one task from plan to merge with commands denied and approved, and closing the hub during a build.
+Run on 2026-12-26, after the interfaces: full `npm test` (758 of 758) with new tests for joined sessions, commands, reconnecting and sign-in; the web interface in Chrome.
 
 | Check | Covers |
 |---|---|
@@ -20,8 +20,8 @@ Run on 2026-12-26: full `npm test`, one task from plan to merge with commands de
 | Notes: stop the hub while it writes one; add some between turns; project folder read-only or on a disconnected drive | Nothing lost or doubled, no false outside change, and a slow drive doesn't stall the hub |
 | Commands: one safe, one approved, one denied, one always allowed | Rules, approvals and terminal together, including a real `npm test` and `git status` |
 | Commands with everything connected: approve after 45 seconds; the turn runs out during a command and with a dev server running; submit work while a command waits; agent token on the approve, stop, input and merge routes | The agent wakes and continues, nothing runs outside its turn, clear refusals |
-| Joined sessions: tools through `hub mcp` match HTTP, hub off then on; a disconnected session; away after 2 minutes; lease of a silent session; paths with spaces in the PowerShell steps | Phase 5 tests |
-| Terminal interface: two panes at 160 columns and Tab at 60, resizing, an approval answered elsewhere, keys in the first half second, pasting several lines | Phase 6 tests |
+| Joined sessions: the local MCP server when the hub comes back; lease of a silent session; building refused while another has the turn | What is left of the phase 5 tests |
+| Terminal interface: two panes at 160 columns and Tab at 60, resizing, an approval answered elsewhere, keys in the first half second, pasting several lines | What is left of the phase 6 tests |
 | Terminal: stop the hub during a command; many commands in one session | Interrupted runs, leftover processes and handles |
 
 ## Live run: once, with real agents in a sample project

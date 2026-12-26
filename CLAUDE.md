@@ -12,11 +12,10 @@ Node 26 running TypeScript directly, built-in `node:sqlite`, Fastify, MCP over H
 
 Run these side by side before every commit:
 
-- `npm run typecheck`
-- `npm test`
-- `npm run build` (same check as typecheck until the web UI exists)
+- `npm run build` (types, then the web interface into `dist/web`)
+- `npm test` (only in merged runs, see Conventions)
 
-`npm start` runs the hub.
+`npm start` runs the hub. `node src/cli/main.ts` is the `hub` command. `npm run dev` does not exist: rebuild and restart the hub to see web changes.
 
 Settings: `AGENT_HUB_PORT`, `AGENT_HUB_DATA` (data folder), `AGENT_HUB_CODEX` (path to `codex.exe`).
 

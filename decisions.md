@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - The hub serves the web files itself
+It reads the built files once at start and answers only for those. `@fastify/static` was added and removed again: it maps addresses to files on disk, which needs care about paths outside the folder, for no gain with six files.
+
 ## 2026-12-26 - The terminal interface is written without JSX
 Node runs TypeScript but not JSX. Calling `createElement` directly keeps `hub` free of a build step. The alternative, compiling with Vite first, means `hub` breaks whenever the build is missing or old.
 

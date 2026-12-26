@@ -45,7 +45,7 @@ Similar open-source tools exist (open-agent-bridge, Agent Room, agent-mcp-hub). 
 
 One Node process. State changes and their event are written in the same transaction; the UI replays events by sequence number after a reconnect. Hub data lives in `%LOCALAPPDATA%\agent-hub`. Shared notes live in the project's `.hub/` folder.
 
-**Dependencies (approving this plan approves these):** `fastify`, `@fastify/websocket`, `@fastify/static`, `@modelcontextprotocol/sdk`, `zod`, `node-pty`, `react`, `react-dom`, `@xterm/xterm`, `@xterm/addon-fit`, `ink`, `lucide-react`, `@agentclientprotocol/sdk`. Dev: `typescript`, `vite`, `@vitejs/plugin-react`, `vitest`, `@types/node`, `@types/react`, `@types/react-dom`. If `node-pty` fails on Node 26, use `@lydell/node-pty`.
+**Dependencies (approving this plan approves these):** `fastify`, `@fastify/websocket`, `@modelcontextprotocol/sdk`, `zod`, `node-pty`, `react`, `react-dom`, `@xterm/xterm`, `@xterm/addon-fit`, `ink`, `lucide-react`, `@agentclientprotocol/sdk`. Dev: `typescript`, `vite`, `@vitejs/plugin-react`, `vitest`, `@types/node`, `@types/react`, `@types/react-dom`. If `node-pty` fails on Node 26, use `@lydell/node-pty`.
 
 ### Rules that matter
 

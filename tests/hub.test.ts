@@ -58,8 +58,8 @@ async function start(script: FakeScript) {
   const { room } = await api('POST', '/api/rooms', { name: 'Shop', projectPath: project, goal: 'Add a cart' });
   const path = `/api/rooms/${room.id}`;
   for (const [name, roles] of [['pat', ['planner']], ['bo', ['builder']], ['rae', ['reviewer', 'tester']]] as const) {
-    const { token } = await api('POST', `${path}/agents`, { name, roles, platform: 'fake', mode: 'hub', level: 'strong' });
-    expect(token).toBeNull();
+    const { join } = await api('POST', `${path}/agents`, { name, roles, platform: 'fake', mode: 'hub', level: 'strong' });
+    expect(join).toBeNull();
   }
   const look = () => api('GET', path);
   const restart = async () => {

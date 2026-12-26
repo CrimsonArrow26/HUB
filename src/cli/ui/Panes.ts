@@ -4,7 +4,7 @@ import type { Agent } from '../../shared/types.ts';
 import { safeText } from '../../shared/text.ts';
 import type { RoomState } from '../../client/store.ts';
 import { h } from './h.ts';
-import { turnLines } from './feed.ts';
+import { turnLines } from '../../client/turns.ts';
 
 /** Narrower than this, text is hard to read. */
 export const MIN_PANE = 40;

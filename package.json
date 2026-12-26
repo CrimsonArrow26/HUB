@@ -11,13 +11,12 @@
   },
   "scripts": {
     "start": "node src/server/main.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/web",
     "test": "vitest run",
-    "build": "tsc --noEmit"
+    "build": "npm run typecheck && vite build"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.16.1",
-    "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@xterm/addon-fit": "^0.11.0",

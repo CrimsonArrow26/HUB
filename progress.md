@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 06:43 - Web interface and merged test run (Phase 7)
+- **Asked:** a web interface next to the terminal one; tests merged into one run after a major change
+- **Changed:** `src/web/`, `vite.config.ts`, static files in `http.ts`, `src/client/turns.ts`, new `tests/join.test.ts` and `tests/client.test.ts`, docs. Report: `reports/18-web-interface.md`
+- **Checked:** build passes; full tests 736 of 741, then 758 of 758; all pages in headless Chrome at 375, 768 and 1280 px; `ux-audit`
+- **Problems:** leaving Notes emptied the page and a tall approval could not be read on a phone, both fixed
+- **Next:** phase 8: recovery, crash tests, README
+
 ## 2026-12-26 06:25 - Terminal interface and sessions you open (Phases 5 and 6)
 - **Asked:** a terminal interface like existing agent CLIs, and any agent or IDE able to join
 - **Changed:** `src/cli/`, `src/client/`, `src/server/join.ts`, `src/shared/text.ts`, wiring in `http.ts`, `services.ts`, `rooms.ts`, `mcp.ts`, `main.ts`; packages. Reports 16 and 17

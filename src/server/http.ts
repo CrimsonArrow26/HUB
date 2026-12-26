@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type Server as NetServer } from 'node:net';
-import { isAbsolute } from 'node:path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { extname, isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import websocket from '@fastify/websocket';
 import fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -14,6 +16,10 @@ import { createTasks } from './tasks.ts';
 import type { Services } from './services.ts';
 
 declare module 'fastify' {
+  interface FastifyContextConfig {
+    /** Needs no token: the web interface's own files, and the exchange of a sign-in code. */
+    isPublic?: boolean;
+  }
   interface FastifyRequest {
     /** Set before any route runs. */
     identity: Identity | null;
@@ -23,8 +29,12 @@ declare module 'fastify' {
 export const VERSION = '0.1.0';
 /** How long a sign-in link for the web interface works. */
 const SIGN_IN_MS = 2 * 60_000;
-/** The only API address that needs no token, because it gives one for a code. */
-const SIGN_IN = '/api/sign-in';
+/** Where `npm run build` puts the web interface. */
+const WEB_DIR = fileURLToPath(new URL('../../dist/web', import.meta.url));
+const contentTypes: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
+};
+const NOT_BUILT = '<!doctype html><title>Agent Hub</title><p>The web interface has not been built. Run "npm run build" in the Agent Hub folder, then start the hub again.</p>';
 
 /** Room for the longest text the hub accepts, even when JSON escapes every character. */
 const MAX_BODY_BYTES = 256 * 1024;
@@ -142,7 +152,7 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
   app.after(() => app.addHook('onRequest', async (request, reply) => {
     checkOrigin(request);
     const path = request.routeOptions.url;
-    if (path === SIGN_IN) return;
+    if (request.routeOptions.config.isPublic) return;
     request.identity = auth.identify(path === '/ws' ? webSocketToken(request) : request.headers.authorization);
     if (!request.identity) {
       const message = 'This request needs a valid token.';
@@ -178,6 +188,8 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
         reply.code(405).header('allow', 'POST').send({ error: 'invalid', message: 'Send MCP requests with POST.' }),
     });
 
+    serveWeb(app);
+
     app.get('/api/status', () => ({
       version: VERSION,
       rooms: rooms.list().map(({ id, name, projectPath, pausedReason }) => ({
@@ -196,7 +208,7 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
       signInCodes.set(code, ctx.now() + SIGN_IN_MS);
       return { path: `/#sign-in=${code}` };
     });
-    app.post(SIGN_IN, (request) => {
+    app.post('/api/sign-in', { config: { isPublic: true } }, (request) => {
       const { code } = parseInput(signIn, request.body);
       const until = signInCodes.get(code);
       signInCodes.delete(code);
@@ -207,7 +219,9 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
 
     app.get('/api/rooms', () => ({ rooms: rooms.list() }));
     app.post('/api/rooms', (request, reply) => {
-      const room = rooms.create(parseInput(newRoom, request.body));
+      const input = parseInput(newRoom, request.body);
+      if (!statSync(input.projectPath, { throwIfNoEntry: false })?.isDirectory()) throw new HubError('invalid', `There is no folder at "${input.projectPath}".`);
+      const room = rooms.create(input);
       return reply.code(201).send({ room });
     });
     app.get<WithId>('/api/rooms/:id', ({ params: { id } }) => ({
@@ -345,6 +359,30 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
   });
 
   return app;
+}
+
+/** Serves the files of the web interface. They hold no data, so they need no token. */
+function serveWeb(app: FastifyInstance): void {
+  let files: string[];
+  try {
+    files = readdirSync(WEB_DIR, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+  } catch {
+    files = [];
+  }
+  const pages = new Map(files.map((file) => [file.slice(WEB_DIR.length).replaceAll('\\', '/').replace(/^\/index\.html$/, '/'), file]));
+  const send = (path: string, type: string, content: Buffer | string) =>
+    app.get(path, { config: { isPublic: true } }, (request, reply) =>
+      reply.headers({
+        'content-type': type,
+        // File names change with their content, except the page itself.
+        'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+        // Nothing agents write may load or run anything. The terminal view needs inline styles.
+        'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws://${request.headers.host}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
+      }).send(content));
+  for (const [path, file] of pages) send(path, contentTypes[extname(file)] ?? 'application/octet-stream', readFileSync(file));
+  if (!pages.has('/')) send('/', contentTypes['.html']!, NOT_BUILT);
 }
 
 /** Holds a port on this PC only, before anything else is opened. Port 0 picks a free one. */
