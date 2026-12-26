@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Background commands change owner, hidden programs end
+Owner's choice: programs an agent leaves running pass to another agent. This covers commands started in the shared terminal, which the owner has seen and whose output everyone can read. Programs an agent starts outside it are still ended with the agent: passing those on would keep something running that nobody approved.
+
 ## 2026-12-26 - Git changes are announced; the ones that can start programs wait for a click
 Owner's choice: Git changes should be shared like other files instead of being undone. Settings that only name remotes, branches or people stay, and everyone in the room is told. The list of these is short and fixed: Git has many settings that start a program, and new versions add more, so everything not on the list goes to the owner's card. Keeping everything was the alternative; one line in `.git/config` could then run a program the next time the owner uses Git.
 

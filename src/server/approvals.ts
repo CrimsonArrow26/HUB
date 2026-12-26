@@ -68,10 +68,13 @@ export type Approvals = {
   forget(roomId: string, command: string): void;
   /**
    * Runs `handOver`, which ends the agent's folder turn, while none of its commands can start. Refused while one
-   * of them runs in the foreground or waits. Background commands go on.
+   * of them runs in the foreground or waits. Background commands go on, and pass to whoever gets the folder next.
    */
   endTurn<T>(agentId: string, handOver: () => Promise<T>): Promise<T>;
-  /** Ends every running command of the agent, and settles once they have ended. For the folder's `stopAgent`. */
+  /**
+   * Passes the agent's background commands to another agent that can work, and ends the rest of its commands.
+   * Settles once those have ended. For the folder's `stopAgent`.
+   */
   stopAgent(agentId: string): Promise<void>;
   /** Renews the lease of agents whose command waits or runs in the foreground. Call it before `tasks.expire`. */
   keepTurns(): void;
@@ -144,6 +147,7 @@ export function createApprovals(ctx: Ctx, { terminal, folder, env = process.env,
   const setNote = db.sql.prepare('UPDATE approvals SET note = ? WHERE id = ? AND note IS NOT ?');
   const endRun = db.sql.prepare("UPDATE runs SET status = ?, ended_at = ? WHERE id = ? AND status = 'awaiting_approval'");
   const setTurn = db.sql.prepare('UPDATE runs SET task_id = ?, tell_agent = 1 WHERE id = ?');
+  const setOwner = db.sql.prepare("UPDATE runs SET agent_id = ?, tell_agent = 1 WHERE id = ? AND status = 'running'");
   const setHeard = db.sql.prepare('UPDATE runs SET tell_agent = 0 WHERE id = ? AND tell_agent = 1');
   const selectUnheard = db.sql.prepare("SELECT id FROM runs WHERE tell_agent = 1 AND status NOT IN ('awaiting_approval', 'running') ORDER BY rowid");
   const selectRunning = db.sql.prepare(
@@ -443,11 +447,48 @@ export function createApprovals(ctx: Ctx, { terminal, folder, env = process.env,
     const run = getRun(runId);
     if (by === 'user') return run;
     if (run.roomId !== rooms.agent(by).roomId) throw new HubError('not_found', `There is no command run "${runId}" in this room.`);
-    if (run.agentId !== by) throw new HubError('forbidden', 'You can only stop your own commands.');
+    if (run.agentId !== by) throw new HubError('forbidden', 'You can only stop your own commands, and those the hub passed to you.');
     return run;
   }
 
+  /** The new owner hears how it ends and can stop it. Everyone is told, which wakes nobody. */
+  function passOn(runId: string, from: Agent, to: Agent, why: string): void {
+    db.tx(() => {
+      if (setOwner.run(to.id, runId).changes === 0) return;
+      announceRun(runId);
+      const text = `${to.name} now looks after a command that ${from.name} left running, because ${why}. Run ${runId}: ${firstLine(getRun(runId).command)}\nIt goes on as before. ${to.name} can stop it with hub_stop_run when nobody needs it.`;
+      messages.send({ roomId: from.roomId, from: 'hub', to: 'all', text });
+    });
+  }
+
+  const hasRoom = (agentId: string) => running(agentId).length < MAX_RUNNING;
+
+  /** Someone who can work now: first who has the folder, then who has the fewest commands. */
+  function findHeir({ id, roomId }: Agent): Agent | undefined {
+    const holder = folder.holder(roomId)?.agentId;
+    return rooms.agents(roomId)
+      .filter((agent) => agent.id !== id && ['idle', 'working'].includes(agent.status) && (agent.limitedUntil ?? 0) <= now() && hasRoom(agent.id))
+      .sort((a, b) => Number(b.id === holder) - Number(a.id === holder) || running(a.id).length - running(b.id).length)[0];
+  }
+
+  /** Whoever has the folder may have to restart a server that another agent left running. */
+  function passToHolder(roomId: string): void {
+    const turn = folder.holder(roomId);
+    if (!turn || turn.ending || closing) return;
+    const holder = rooms.agent(turn.agentId);
+    for (const run of selectRunning.all()) {
+      if (run.background === 0 || run.taskId === null || run.agentId === holder.id || !hasRoom(holder.id)) continue;
+      const from = rooms.agent(String(run.agentId));
+      if (from.roomId === roomId) passOn(String(run.id), from, holder, `${holder.name} has the project folder now`);
+    }
+  }
+
   async function stopRunning(agentId: string, who: string): Promise<void> {
+    const agent = rooms.agent(agentId);
+    for (const { id, background } of running(agentId)) {
+      const heir = background === 1 && !closing ? findHeir(agent) : undefined;
+      if (heir) passOn(String(id), agent, heir, `${agent.name} can't go on`);
+    }
     await Promise.all(running(agentId).map(({ id }) => {
       stoppedBy.set(String(id), who);
       return terminal.stop(String(id));
@@ -460,6 +501,7 @@ export function createApprovals(ctx: Ctx, { terminal, folder, env = process.env,
       if (isOver(run)) settle(run);
     } else if (['task.updated', 'folder_turn.updated', 'agent.updated'].includes(type)) {
       review(roomId);
+      if (type === 'folder_turn.updated') passToHolder(roomId);
       const agent = data.agent as Agent | undefined;
       if (agent?.status === 'stopped') {
         stopRunning(agent.id, 'because you were stopped').catch((error: unknown) => console.error(`Stopping the commands of ${agent.name} failed:`, error));

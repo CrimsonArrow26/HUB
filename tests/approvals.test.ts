@@ -242,6 +242,46 @@ test('background command: the call returns once it runs, and only the owner type
   expect(s.inbox(ann).filter((text) => text.includes(late.runId!))).toHaveLength(1);
 });
 
+test('background commands pass to an agent that can work, and end only when there is none', async () => {
+  const s = await setup();
+  const { approvals, rooms, folder, ann, bob } = s;
+  const start = async (code: string, background: boolean) => {
+    const { id, runId } = await s.ask(`"${node}" -e "${code}"`, { background });
+    approvals.decide(id, 'approve');
+    await s.until(() => s.run(runId!).status === 'running');
+    return runId!;
+  };
+  const server = await start("process.stdin.once('data', () => process.exit(4))", true);
+  const other = await start('setInterval(() => {}, 1000)', true);
+  const work = await start('setInterval(() => {}, 1000)', false);
+  const cat = s.addAgent('Cat');
+  rooms.setAgentStatus(cat, 'paused');
+
+  // Its time is over: the server goes on with Bob, what could still change files for the task ends.
+  await approvals.stopAgent(ann);
+  expect(s.run(work).status).toBe('stopped');
+  expect(s.run(server)).toMatchObject({ status: 'running', agentId: bob });
+  for (const agent of [ann, bob]) expect(s.inbox(agent).join()).toContain(`Bob now looks after a command that Ann left running, because Ann can't go on. Run ${server}`);
+  await expect(approvals.stop(ann, server)).rejects.toMatchObject({ code: 'forbidden' });
+
+  // Whoever gets the folder gets it too, and hears how it ends.
+  await folder.release(ann);
+  rooms.setAgentStatus(cat, 'idle');
+  const task = s.addTask('More', cat);
+  await folder.take(cat, task);
+  await s.until(() => s.run(server).agentId === cat);
+  rooms.setAgentStatus(cat, 'stopped');
+  await s.until(() => s.run(server).agentId !== cat);
+  expect(s.run(server).status).toBe('running');
+  const heir = s.run(server).agentId;
+  approvals.input(server, 'x\r');
+  await s.told(heir, 'exit code 4');
+
+  expect(s.run(other).status).toBe('running');
+  for (const agent of [ann, bob]) rooms.setAgentStatus(agent, 'stopped');
+  await s.until(() => s.run(other).status === 'stopped');
+});
+
 test('the turn stays while a command waits or runs, and ends only without one', async () => {
   const s = await setup();
   const { approvals, ann, ctx, tasks, cart } = s;

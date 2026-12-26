@@ -477,7 +477,7 @@ export function createMcp(ctx: Ctx, closing: AbortSignal, services: Pick<Service
       'Runs a command in the project folder, in Windows cmd. The user and the other agents see it. Exactly "git status", and "git diff" or "git log" with common read-only flags, always run. Commands that could change something need the project folder; safe ones, such as "npm test", start at once and the rest wait for the user\'s approval. If the answer says awaiting_approval, end your turn or do something else: the result comes as a message.',
       z.object({
         command: z.string().describe('One command on one line. Each command starts in the project folder, so "cd" has no lasting effect.'),
-        background: z.boolean().optional().describe('For programs that keep running, such as a dev server. Returns at once.'),
+        background: z.boolean().optional().describe('For programs that keep running, such as a dev server. Returns at once. It goes on after your turn, and the hub passes it to the next agent. A program you start any other way is ended with you.'),
       }),
       async ({ command, background }, { agent, signal }) => ({
         ...(await approvals.run(agent.id, command, { background, waitMs: background ? undefined : MAX_WAIT_MS, signal })), about: ABOUT_OUTPUT,
@@ -494,7 +494,7 @@ export function createMcp(ctx: Ctx, closing: AbortSignal, services: Pick<Service
     ),
     tool(
       'hub_stop_run',
-      'Stops a command you started and everything it started, or withdraws one that waits for approval.',
+      'Stops a command you started, or one the hub passed to you, and everything it started, or withdraws one that waits for approval.',
       z.object({ runId: z.string() }),
       async ({ runId }, { agent }) => ({ ...(await approvals.stop(agent.id, runId)), about: ABOUT_OUTPUT }),
     ),

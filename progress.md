@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 12:05 - Programs pass to another agent
+- **Asked:** set up `hub` for every folder; pass leftover programs to another available agent
+- **Changed:** `src/server/approvals.ts` changes the owner of background commands, `mcp.ts` texts, a test, docs. Report: `reports/23-passing-programs-on.md`. `npm link` run on this PC
+- **Checked:** build passes; full tests 793 of 793; `hub status` from another folder
+- **Problems:** programs started outside the hub's terminal are still ended, on purpose
+- **Next:** try it with real agents
+
 ## 2026-12-26 11:55 - Git changes, leftover programs, account limits, setup
 - **Asked:** tell the other agents about Git changes instead of undoing them; fix leftover programs and missing limits of ACP agents; a way, with approval, to run `hub` from anywhere
 - **Changed:** `git-changes.ts`, `adapters/job.ts` and `cli/setup.ts` (new); `folder.ts`, `git.ts`, `tool-files.ts`, `process.ts`, `codex.ts`, `acp.ts`, `check.ts`, texts, tests and docs. Report: `reports/22-git-changes-leftovers-limits.md`

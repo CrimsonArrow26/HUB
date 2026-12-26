@@ -7,7 +7,7 @@ A local Windows app that puts coding agents from different companies in one room
 - **Any agent.** The hub starts Claude Code, Codex, Antigravity and agents that speak the Agent Client Protocol, such as OpenCode. Anything else that can use MCP or run a command can join from its own window, IDEs included.
 - **One project folder, one turn.** Only the agent whose turn it is may change files. The others read. Each turn's work becomes one commit under that agent's name.
 - **Plan first.** Every task is planned before it is built. Stronger models get the major work, smaller ones the light work.
-- **Shared terminal.** Everyone sees every command and its output. A short list of safe commands runs at once, the rest wait for your click.
+- **Shared terminal.** Everyone sees every command and its output. A dev server passes to the next agent when its own can't go on. A short list of safe commands runs at once, the rest wait for your click.
 - **Shared notes.** Decisions, risks, questions and findings are kept in `.hub/`, each entry with the agent's name and the time.
 - **Usage limits** of every agent that reports them, with reset times.
 - **Two interfaces:** in the terminal and in the browser.
@@ -89,7 +89,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 792 of 792 pass |
+| Automated tests, with fake agents | 793 of 793 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

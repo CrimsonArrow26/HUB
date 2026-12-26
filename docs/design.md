@@ -73,7 +73,7 @@ One Node process. State changes and their event are written in the same transact
 
 **Shared terminal**
 - Each command gets its own terminal tab that all agents and you can read, so agents can't type over each other and exit codes are reliable. Trade-off: `cd` and variables don't carry over between commands.
-- Long-running commands such as dev servers continue in the background and can be read or stopped.
+- Long-running commands such as dev servers continue in the background and can be read or stopped. They pass to the agent that has the folder next, or to another that can work if theirs can't go on, and end when there is none.
 - Only you can type into a running command in v1.
 
 **Command safety**
