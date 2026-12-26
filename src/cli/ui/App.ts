@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, Static, Text, useApp, useInput, useStdout, useWindowSize } from 'ink';
+import type { EventEmitter } from 'node:events';
+import { Box, Static, Text, useApp, useInput, useStdin, useStdout, useWindowSize } from 'ink';
 import type { Api, Product } from '../../client/api.ts';
 import { nameOf, undecided, waitingCount } from '../../client/describe.ts';
 import type { RoomClient, RoomState } from '../../client/store.ts';
@@ -11,7 +12,7 @@ import { createFeed, localItem, localText, timeOf, type FeedItem } from './feed.
 import { agentColour, say } from '../../client/rich.ts';
 import { turnBlocks } from '../../client/turns.ts';
 import { h } from './h.ts';
-import { Input } from './Input.ts';
+import { FOCUS_IN, Input } from './Input.ts';
 import { Panes } from './Panes.ts';
 import { layOut, Lines, type Line } from './Rich.ts';
 import { RunView } from './RunView.ts';
@@ -21,7 +22,8 @@ type Props = { api: Api; client: RoomClient; welcome: string[]; openLink(url: st
 
 export function App({ api, client, welcome, openLink, asDashboard = false }: Props) {
   const { exit } = useApp();
-  const { write } = useStdout();
+  const { write, stdout } = useStdout();
+  const { internal_eventEmitter: keys } = useStdin() as unknown as { internal_eventEmitter: EventEmitter };
   const { columns, rows } = useWindowSize();
   const [state, setState] = useState<RoomState | null>(client.state());
   const [items, setItems] = useState<FeedItem[]>(() => welcome.map((text) => localText(text)));
@@ -64,6 +66,33 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
       stopEvents();
     };
   }, [client]);
+
+  const [, tick] = useState(0);
+  const isDashboard = view.kind === 'dashboard';
+  const workingCount = state ? Object.keys(state.workingSince).length : 0;
+  // Everything else arrives by itself. Limits change when an agent has worked, here or outside the hub.
+  useEffect(() => {
+    // Without an answer, the known figures stay.
+    const refresh = () => void api.refreshUsage().catch(() => {});
+    if (isDashboard || workingCount === 0) refresh();
+    const onKey = (sent: string) => {
+      if (sent !== FOCUS_IN) return;
+      refresh();
+      tick((count) => count + 1);
+    };
+    keys.on('input', onKey);
+    return () => void keys.off('input', onKey);
+  }, [api, keys, isDashboard, workingCount]);
+  // Asks the terminal to say when its window is chosen.
+  useEffect(() => {
+    stdout.write('\x1b[?1004h');
+    return () => void stdout.write('\x1b[?1004l');
+  }, [stdout]);
+  useEffect(() => {
+    if (!isDashboard) return;
+    const timer = setInterval(() => tick((count) => count + 1), workingCount > 0 ? 1000 : 30_000);
+    return () => clearInterval(timer);
+  }, [isDashboard, workingCount > 0]);
 
   const needsProducts = /^\/(add|check)\s/i.test(value);
   useEffect(() => {

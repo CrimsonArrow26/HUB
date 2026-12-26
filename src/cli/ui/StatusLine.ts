@@ -16,7 +16,7 @@ export function StatusLine({ state, columns }: { state: RoomState; columns: numb
     ...(connection === 'live' ? [] : [connection === 'lost' ? 'Connection lost. Trying again' : 'Connecting']),
   ];
   return h(Box, { flexDirection: 'column', width: columns },
-    room.pausedReason !== null ? h(Text, { color: 'yellow' }, `Paused: ${safeText(room.pausedReason)}. /resume to go on`) : null,
+    room.pausedReason !== null ? h(Text, { color: 'yellow' }, `Paused: ${safeText(room.pausedReason).replace(/\.$/, '')}. /resume to go on`) : null,
     agents.length === 0
       ? h(Text, { dimColor: true }, 'No agents. /add <agent> adds one')
       : h(Text, null, ...agents.filter(({ status }) => status !== 'stopped').flatMap((agent, index) => {

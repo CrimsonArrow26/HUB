@@ -1,10 +1,12 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   HubError, type Agent, type AgentStatus, type HubEvent, type PendingMessage, type Task, type TurnStatus,
 } from '../shared/types.ts';
 import type { AgentAdapter, PermissionDecision, PermissionRequest, TurnEvent, TurnResult } from './adapters/types.ts';
 import type { Folder } from './folder.ts';
 import { createMessages } from './messages.ts';
-import { buildPrompt } from './prompt.ts';
+import { buildPrompt, RULES_FILES } from './prompt.ts';
 import { createRooms, type Ctx } from './rooms.ts';
 import { effortFor } from './router.ts';
 import { createTasks } from './tasks.ts';
@@ -307,6 +309,7 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
       }
       const { text, messageThrough } = buildPrompt({
         agent: rooms.agent(agentId), room, agents: rooms.agents(roomId), messages: messages.pending(agentId), task,
+        rulesFiles: RULES_FILES.filter((file) => existsSync(join(room.projectPath, file))),
         canEdit: task !== undefined && folderTurn !== undefined, isReminder: reminder,
       });
       const turn = { id: newId(), folderTurn, startedAt: now(), timeoutMs: room.turnTimeoutMs, messageThrough };

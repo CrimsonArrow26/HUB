@@ -22,6 +22,10 @@ type Props = {
   columns: number;
 };
 
+/** What a terminal sends when its window is chosen or left. Ink passes both on as typed text. */
+export const FOCUS_IN = '\x1b[I';
+const FOCUS_OUT = '\x1b[O';
+
 const HINT = 'Message the room, @name an agent, or / for commands';
 
 /** One text box, with a list of what can be typed next. Enter sends; pasted text and Alt+Enter keep their line breaks. */
@@ -80,18 +84,23 @@ export function Input({ value, onChange, onSubmit, suggest, closedFor, onClose, 
     close(text);
   }
 
+  const isFocusReport = useRef(false);
   // Ink reports Backspace and Ctrl+Backspace as the same key. Terminals send them as 7f and 08.
   const isWordKey = useRef(false);
   const { internal_eventEmitter: keys } = useStdin() as unknown as { internal_eventEmitter: EventEmitter };
   // Before useInput's own listener, so that it is known when the key is handled.
   useEffect(() => {
-    const onKey = (sent: string) => void (isWordKey.current = sent === '\b');
+    const onKey = (sent: string) => {
+      isWordKey.current = sent === '\b';
+      isFocusReport.current = sent === FOCUS_IN || sent === FOCUS_OUT;
+    };
     keys.prependListener('input', onKey);
     return () => void keys.off('input', onKey);
   }, [keys]);
 
   usePaste((text) => insert(text.replace(/\r\n?/g, '\n')), { isActive });
   useInput((typed, key) => {
+    if (isFocusReport.current) return;
     const { value: now, cursor: position } = latest.current;
     if (leavesArrows && now === '' && (key.upArrow || key.downArrow)) return;
     const move = (to: number) => change(now, Math.max(0, Math.min(now.length, to)));

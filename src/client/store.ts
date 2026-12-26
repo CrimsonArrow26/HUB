@@ -98,12 +98,15 @@ export function connectRoom(api: Api, roomId: string, onProblem: (error: Error) 
   };
 }
 
-function apply(state: RoomState, { type, data }: HubEvent): RoomState {
+function apply(state: RoomState, { type, data, at }: HubEvent): RoomState {
   switch (type) {
     case 'room.updated':
       return { ...state, room: data.room as Room };
-    case 'agent.updated':
-      return { ...state, agents: put(state.agents, data.agent as Agent) };
+    case 'agent.updated': {
+      const agent = data.agent as Agent;
+      const { [agent.id]: since = at, ...others } = state.workingSince;
+      return { ...state, agents: put(state.agents, agent), workingSince: agent.status === 'working' ? { ...others, [agent.id]: since } : others };
+    }
     case 'task.updated':
       return { ...state, tasks: put(state.tasks, data.task as Task) };
     case 'message.created':
@@ -113,7 +116,7 @@ function apply(state: RoomState, { type, data }: HubEvent): RoomState {
     case 'folder_turn.updated':
       return { ...state, folder: { isOpen: data.isOpen as boolean, holder: data.holder as FolderState['holder'], waiting: data.waiting as FolderState['waiting'] } };
     case 'turn.output':
-      return { ...state, output: [...state.output, data as TurnOutput].slice(-KEEP_OUTPUT) };
+      return { ...state, output: [...state.output, { ...(data as TurnOutput), at }].slice(-KEEP_OUTPUT) };
     case 'approval.updated': {
       const approval = data.approval as Approval;
       const approvals = put(state.approvals, approval).filter(({ status }) => status === 'pending');

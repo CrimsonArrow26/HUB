@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Box, Text, useInput } from 'ink';
-import { agentTone, fullest, isOpenTask, limitTone, nameOf, runStatus, runTone, shortId, stages, statusWords, taskTone, taskWords, usageLines } from '../../client/describe.ts';
+import { agentTone, currentStep, fullest, isOpenTask, limitTone, nameOf, runStatus, runTone, shortId, stages, statusWords, stopwatch, taskTone, taskWords, usageLines } from '../../client/describe.ts';
 import type { RoomState } from '../../client/store.ts';
 import { turnBlocks } from '../../client/turns.ts';
 import { agentColour, flatText, parseRich, say, type Block } from '../../client/rich.ts';
@@ -112,17 +112,21 @@ export function Dashboard({ state, items, columns, rows, now, isActive, detail, 
     tasks.length === 0 ? hint('No tasks. /goal <text> adds the first') : null,
     ...around(tasks, at('Tasks'), height - 3).map((task) => h(Row, { key: task.id, isChosen: task.id === chosenIn('Tasks') },
       h(Text, { color: colourOf({ tone: taskTone(task.status) }) }, taskWords[task.status].padEnd(15)), oneLine(task.title))));
+  /** One more for what an agent is doing. */
+  const agentRows = agents.some(({ id }) => state.workingSince[id] !== undefined) ? 3 : 2;
   const agentList = (width: number, height: number) => h(Frame, { key: 'Agents', title: `Agents ${agents.length}`, width, height, isChosen: panel === 'Agents' },
     agents.length === 0 ? hint('No agents. /add <agent> adds one') : null,
-    ...around(agents, at('Agents'), Math.floor((height - 3) / 2)).map((agent) => {
+    ...around(agents, at('Agents'), Math.floor((height - 3) / agentRows)).map((agent) => {
+      const since = state.workingSince[agent.id];
       const limit = fullest(state.usage.find(({ agentId }) => agentId === agent.id));
       const holds = state.folder.holder?.agentId === agent.id ? ', has the folder' : '';
-      return h(Box, { key: agent.id, flexDirection: 'column', height: 2, flexShrink: 0 },
+      return h(Box, { key: agent.id, flexDirection: 'column', height: agentRows, flexShrink: 0 },
         h(Row, { isChosen: agent.id === chosenIn('Agents') },
           h(Text, { bold: true, color: colourOf({ agent: agentColour(state.agents, agent.id) }) }, agent.name),
-          h(Text, { color: colourOf({ tone: agentTone(agent.status) }) }, `  ${statusWords[agent.status]}`), holds),
-        h(Box, { height: 1 }, h(Text, null, '  '),
-          limit ? h(Bar, { percent: limit.usedPercent, width: Math.max(4, Math.min(12, width - 26)), isLimit: true }) : null,
+          h(Text, { color: colourOf({ tone: agentTone(agent.status) }) }, `  ${statusWords[agent.status]}${since === undefined ? '' : ` ${stopwatch(now - since)}`}`), holds),
+        since === undefined ? null : h(Text, { wrap: 'truncate' }, `  ${currentStep(state, agent.id)}`),
+        h(Box, { height: 1 }, h(Box, { flexShrink: 0 }, h(Text, null, '  ')),
+          limit ? h(Box, { flexShrink: 0 }, h(Bar, { percent: limit.usedPercent, width: Math.max(4, Math.min(12, width - 26)), isLimit: true })) : null,
           h(Text, { dimColor: true, wrap: 'truncate' }, limit ? ` ${Math.round(limit.usedPercent)}% of ${oneLine(limit.label)}` : 'Limits not reported')));
     }));
   const runList = (width: number, height: number) => h(Frame, { key: 'Commands', title: `Commands ${runs.length}`, width, height, isChosen: panel === 'Commands' },

@@ -28,6 +28,7 @@ declare module 'fastify' {
 }
 
 export const VERSION = '0.1.0';
+const ASK_USAGE_AFTER_MS = 30_000;
 /** How long a sign-in link for the web interface works. */
 const SIGN_IN_MS = 2 * 60_000;
 /** Where `npm run build` puts the web interface. */
@@ -112,7 +113,8 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
     SELECT id, room_id AS roomId, sender AS "from", recipient AS "to", text, task_id AS taskId, created_at AS createdAt
     FROM messages WHERE room_id = ? ORDER BY id DESC LIMIT ${RECENT_MESSAGES}
   `);
-  const selectOutput = db.sql.prepare(`SELECT data FROM events WHERE room_id = ? AND type = 'turn.output' ORDER BY seq DESC LIMIT ${RECENT_OUTPUT}`);
+  const selectOutput = db.sql.prepare(`SELECT at, data FROM events WHERE room_id = ? AND type = 'turn.output' ORDER BY seq DESC LIMIT ${RECENT_OUTPUT}`);
+  const selectWorking = db.sql.prepare("SELECT agent_id AS agentId, started_at AS startedAt FROM turns WHERE room_id = ? AND status = 'running'");
   const selectLastSeq = db.sql.prepare('SELECT coalesce(max(seq), 0) AS seq FROM events WHERE room_id = ?');
 
   // Fastify's own request log stays off: it could record tokens.
@@ -226,6 +228,18 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
       return { token: auth.uiToken() };
     });
 
+    /** Asks the products for their limits now. Each question starts a program, so many requests share one. */
+    let askedAt = -Infinity;
+    let asking: ReturnType<typeof setTimeout> | undefined;
+    app.addHook('onClose', () => clearTimeout(asking));
+    app.post('/api/usage/refresh', (_request, reply) => {
+      asking ??= setTimeout(() => {
+        asking = undefined;
+        askedAt = ctx.now();
+        void usage.poll();
+      }, Math.max(0, askedAt + ASK_USAGE_AFTER_MS - ctx.now()));
+      return reply.code(202).send({ asking: true });
+    });
     app.get('/api/rooms', () => ({ rooms: rooms.list() }));
     app.post('/api/rooms', (request, reply) => {
       const input = parseInput(newRoom, request.body);
@@ -244,7 +258,8 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
       hookChanges: folder.hookChanges(id),
       runs: approvals.runs(id),
       /** What agents wrote lately while working. */
-      output: selectOutput.all(id).reverse().map((row) => JSON.parse(String(row.data))),
+      output: selectOutput.all(id).reverse().map((row) => ({ ...JSON.parse(String(row.data)), at: row.at })),
+      workingSince: Object.fromEntries(selectWorking.all(id).map((row) => [row.agentId, row.startedAt])),
       /** Commands the owner always allows in this project. */
       allowed: approvals.allowed(id),
       /** Connect to /ws with this as `after` to hear everything that follows. */

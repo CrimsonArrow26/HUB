@@ -253,7 +253,7 @@ You are one of several agents in an Agent Hub room, working on the project in ${
 
 - Your working directory is not the project. Always use full paths that start with ${project}/.
 - ${editing}
-- If the project has an AGENTS.md or GEMINI.md, read it before other work and follow its rules.
+- Read the files with the project's rules that the hub names before other work, and follow them.
 - You have no shell. To list or search files, use the tools of the "hub" MCP server.
 - If a tool is missing or refused, say so. Never look for a way around it.
 `;
@@ -343,6 +343,8 @@ function createReader(turn: TurnInput, stop: () => void) {
     if (step.state !== 'ERROR') return;
     const message = string(object(info.error).message).trim();
     if (/Matches user-configured deny rule/.test(message)) return emit('error', shorten(`${call} was blocked: the hub does not allow it.`));
+    // The agent sees these and goes on: a file it guessed at, or an input it then corrects. The owner has nothing to do.
+    if (/^(file does not exist$|invalid: )/m.test(message)) return emit('tool', shorten(`${call}: ${message.split('\n')[0]}`));
     // Later lines can quote the file.
     emit('error', shorten(`${call} failed: ${message.split('\n')[0] || 'no reason given'}`));
   }

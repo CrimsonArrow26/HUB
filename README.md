@@ -104,7 +104,7 @@ Approve or deny commands as they come up, in the terminal, or in a window with `
 | `/merge` | Put the finished work on your branch |
 | `/` | See every command. Keep typing to narrow the list, choose with Up and Down, then press Enter or Tab |
 
-`hub dashboard` and `hub app` open these directly from your project folder. In the dashboard, Left and Right change the panel, Up and Down choose, Enter opens a task, agent or command, and Esc goes back. Without at least 96 columns and enough height, it shows one panel at a time.
+`hub dashboard` and `hub app` open these directly from your project folder. The dashboard updates by itself: working agents show their current step and time, and usage limits are asked for again when you open it or come back to its window. Left and Right change the panel, Up and Down choose, Enter opens a task, agent or command, and Esc goes back. Without at least 96 columns and enough height, it shows one panel at a time.
 
 ![The dashboard in the terminal](docs/images/dashboard.png)
 
@@ -168,7 +168,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 812 of 812 pass |
+| Automated tests, with fake agents | 816 of 816 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

@@ -80,7 +80,8 @@ test('Esc closes the list until the text changes, and the history stays within r
 
 test('Ctrl+Backspace, Alt+Backspace and Ctrl+W delete a word, and Backspace one character', async () => {
   const { press, typed } = draw();
-  await press('fix the  login page ', '\b');
+  // The terminal's report that its window was chosen or left is no text.
+  await press('\x1b[I', 'fix the  login page ', '\x1b[O', '\x1b[I', '\b');
   expect(typed()).toBe('fix the  login ');
   await press('\x7f', '\x7f');
   expect(typed()).toBe('fix the  logi');

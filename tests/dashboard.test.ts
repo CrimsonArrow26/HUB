@@ -24,7 +24,7 @@ const room = {
     { id: 'r1', agentId: 'codex', command: 'npm test', status: 'exited', exitCode: 0, createdAt: 1 }, { id: 'r2', agentId: 'claude', command: 'npm run dev', status: 'running', exitCode: null, createdAt: 0 },
   ],
   usage: [{ agentId: 'claude', limits: [{ label: '5 hours', usedPercent: 85, resetsAt: null, reportedAt: NOW }] }],
-  folder: { isOpen: true, holder: { turn: 1, agentId: 'claude', taskId: 't2' }, waiting: [] }, output: [], approvals: [], hookChanges: [],
+  folder: { isOpen: true, holder: { turn: 1, agentId: 'claude', taskId: 't2' }, waiting: [] }, output: [], workingSince: {}, approvals: [], hookChanges: [],
 } as unknown as RoomState;
 const items = [{ key: '1', at: NOW, who: 'claude', text: 'Started\nthe task', quiet: false }] as unknown as FeedItem[];
 
@@ -80,6 +80,25 @@ test('a wide window shows tasks by stage, agents with limits, commands and activ
   await press('\r', RIGHT, '\r', ESC);
   // Running commands come first.
   expect(opened).toEqual(['r2', 'back']);
+});
+
+test('a long limit name is cut, and its bar stays whole', async () => {
+  const usage = [{ agentId: 'claude', limits: [{ label: `5 hours, ${'Gemini Models '.repeat(4)}`, usedPercent: 50, resetsAt: null, reportedAt: NOW }] }];
+  const { shown } = draw(120, 24, { ...room, usage } as unknown as RoomState);
+  await sleep(100);
+  expect(shown()).toContain('  ██████░░░░░░ 50% of 5 hours');
+});
+
+test('a working agent shows for how long and what it does now', async () => {
+  const output = [{ agentId: 'claude', kind: 'tool', text: 'Read old.md', at: NOW - 90_000 }];
+  const starting = draw(120, 24, { ...room, workingSince: { claude: NOW - 80_000 }, output } as unknown as RoomState);
+  const reading = draw(120, 24, { ...room, workingSince: { claude: NOW - 80_000 }, output: [...output, { agentId: 'claude', kind: 'tool', text: 'Read app.ts\nmore', at: NOW - 1000 }] } as unknown as RoomState);
+  await sleep(100);
+  expect(starting.shown()).toContain('Working 1:20');
+  expect(starting.shown()).toContain('Starting');
+  expect(reading.shown()).toContain('Read app.ts');
+  expect(reading.shown()).toContain('85% of 5 hours');
+  expect(size(reading.shown())).toEqual({ rows: 24, columns: 120 });
 });
 
 test('a small window shows one panel at a time, and an empty room says what to do', async () => {

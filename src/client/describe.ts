@@ -1,3 +1,4 @@
+import { safeText } from '../shared/text.ts';
 import type { Agent, AgentUsage, Task, UsageLimit } from '../shared/types.ts';
 import type { FolderState, Run } from './api.ts';
 import type { Tone } from './rich.ts';
@@ -83,6 +84,20 @@ export function folderText(state: Pick<RoomState, 'agents'>, folder: FolderState
 }
 
 /** Enough of an id to type. */
+/** What a working agent is doing, or null if it isn't working. */
+export function currentStep({ output, workingSince }: Pick<RoomState, 'output' | 'workingSince'>, agentId: string): string | null {
+  const since = workingSince[agentId];
+  if (since === undefined) return null;
+  const last = output.findLast((piece) => piece.agentId === agentId && piece.at >= since);
+  return !last ? 'Starting' : last.kind === 'text' ? 'Writing' : safeText(last.text).split('\n')[0]!;
+}
+
+/** Minutes and seconds, for something that goes on right now. */
+export function stopwatch(ms: number): string {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export const shortId = (id: string): string => id.slice(0, 6);
 
 /** Hook changes the owner hasn't decided. */

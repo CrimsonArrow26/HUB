@@ -3,7 +3,7 @@ import { commandList, InputError, runInput } from '../src/cli/commands.ts';
 import { suggest } from '../src/cli/suggest.ts';
 import { createFeed } from '../src/cli/ui/feed.ts';
 import { createApi, type Product, type TurnOutput } from '../src/client/api.ts';
-import { duration, usageLines } from '../src/client/describe.ts';
+import { currentStep, duration, usageLines } from '../src/client/describe.ts';
 import { connectRoom } from '../src/client/store.ts';
 import { layOut } from '../src/cli/ui/Rich.ts';
 import { turnBlocks } from '../src/client/turns.ts';
@@ -61,6 +61,38 @@ test('what the owner types does the work', async () => {
   await type('/web');
   expect(opened).toEqual([expect.stringMatching(new RegExp(`^${url}/#sign-in=[\\w-]+&room=${room}$`))]);
   expect(client.state()!.tasks).toHaveLength(1);
+});
+
+test('a window opened during a turn knows since when an agent works, and what it does', async () => {
+  const { ctx, api, room, addAgent, rooms, settle, client } = await setup();
+  const { id } = addAgent('bo', ['builder']);
+  const started = ctx.now();
+  ctx.db.sql.prepare("INSERT INTO turns (id, room_id, agent_id, status, started_at) VALUES ('t', ?, ?, 'running', ?)").run(room, id, started);
+  rooms.setAgentStatus(id, 'working');
+  ctx.events.append(room, 'turn.output', { turnId: 't', agentId: id, kind: 'tool', text: 'Read app.ts' });
+  await settle();
+  const opened = await api.room(room);
+  for (const state of [client.state()!, opened]) {
+    expect(state.workingSince).toEqual({ [id]: expect.any(Number) });
+    expect(currentStep(state, id)).toBe('Read app.ts');
+  }
+  expect(opened.workingSince[id]).toBe(started);
+  rooms.setAgentStatus(id, 'idle');
+  await settle();
+  expect(client.state()!.workingSince).toEqual({});
+  expect(currentStep(client.state()!, id)).toBeNull();
+});
+
+test('asking for the limits again and again asks the product once', async () => {
+  const usage = vi.fn(async () => ({ limits: [] }));
+  const server = await testServer({ adapters: new Map([['fake', { usage }]]) as never });
+  server.addAgent('bo', ['builder']);
+  const refresh = () => server.api('POST', '/api/usage/refresh');
+  await Promise.all([refresh(), refresh(), refresh()]);
+  await vi.waitFor(() => expect(usage).toHaveBeenCalledTimes(1));
+  await refresh();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(usage).toHaveBeenCalledTimes(1);
 });
 
 test('what cannot be done says why and changes nothing', async () => {

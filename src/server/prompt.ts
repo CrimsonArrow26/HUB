@@ -10,6 +10,8 @@ export type PromptInput = {
   messages: PendingMessage[];
   /** The task the agent holds. */
   task?: Task;
+  /** The files with the project's own rules that exist. */
+  rulesFiles?: string[];
   /** It has the project folder for this turn. */
   canEdit: boolean;
   /** Its last turn ended without handing the task on. */
@@ -21,6 +23,8 @@ export type Prompt = {
   /** The last message that fits, or null without messages. */
   messageThrough: number | null;
 };
+
+export const RULES_FILES = ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md'];
 
 /** Longer lists wait for the next turn. One message always fits. */
 const MAX_MESSAGE_CHARACTERS = 64 * 1024;
@@ -34,7 +38,7 @@ const stageWork: Partial<Record<Task['status'], string>> = {
 
 /** What an agent reads at the start of a turn. */
 export function buildPrompt(input: PromptInput): Prompt {
-  const { agent, room, task, canEdit, isReminder = false } = input;
+  const { agent, room, task, canEdit, rulesFiles = [], isReminder = false } = input;
   const { list, through, left } = showMessages(input);
   const isAsked = input.messages.some(({ from, direct, id }) => from === 'user' && direct && id <= (through ?? 0));
   const folder = canEdit
@@ -50,7 +54,8 @@ export function buildPrompt(input: PromptInput): Prompt {
     ].filter(Boolean).join('\n\n'),
     `# Rules\n\n${[
       folder,
-      "Follow the project's own rules: read CLAUDE.md, AGENTS.md or similar files in the project folder if they exist. Read the notes in .hub if they help.",
+      // Named, because an agent told to look for them tries each one and reports those that are missing.
+      `${rulesFiles.length > 0 ? `Read the project's own rules in ${rulesFiles.join(' and ')} and follow them.` : `The project has no ${RULES_FILES.join(', ')}, so don't look for them.`} Read the notes in .hub if they help.`,
       'Run commands only with hub_run_command. If a command waits for the user, end your turn; the result starts your next one.',
       'Never wait or check again and again for something. End your turn; the hub starts you when there is something to do.',
       'After you hand on a task, stop at once: the project folder goes to the next agent.',

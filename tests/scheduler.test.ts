@@ -369,6 +369,8 @@ test('agent text is marked untrusted in the prompt and cannot close the marker',
   expect(text.slice(text.indexOf(`<${mark}`), text.indexOf(`</${mark}>`))).toContain(trick);
   expect(text).toContain(`<${mark} from="the user"`);
   expect(buildPrompt(input).text).not.toContain(mark);
+  expect(text).toContain("The project has no CLAUDE.md, AGENTS.md, GEMINI.md, so don't look");
+  expect(buildPrompt({ ...input, rulesFiles: ['AGENTS.md'] }).text).toContain('rules in AGENTS.md and follow');
 
   // What doesn't fit stays unread.
   for (let i = 0; i < 3; i++) s.say(ann, 'x'.repeat(30_000));

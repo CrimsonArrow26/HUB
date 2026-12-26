@@ -21,10 +21,12 @@ export type Sent = {
   /** Set if the message started the room. */
   started?: { branch: string; startBranch: string };
 };
-export type TurnOutput = { turnId: string; agentId: string; kind: 'text' | 'tool' | 'error'; text: string };
+export type TurnOutput = { turnId: string; agentId: string; kind: 'text' | 'tool' | 'error'; text: string; at: number };
 export type RoomSnapshot = {
   room: Room; agents: Agent[]; tasks: Task[]; messages: Message[]; usage: AgentUsage[]; folder: FolderState;
-  approvals: Approval[]; hookChanges: HookChange[]; runs: Run[]; allowed: string[]; output: TurnOutput[]; seq: number;
+  approvals: Approval[]; hookChanges: HookChange[]; runs: Run[]; allowed: string[]; output: TurnOutput[];
+  /** When the turn of each working agent began, by the agent's id. */
+  workingSince: Record<string, number>; seq: number;
 };
 export type Product = {
   id: string; name: string; isStarted: boolean; isInstalled: boolean; models: { id: string; level: Level }[];
@@ -75,6 +77,7 @@ export function createApi({ url, token }: { url: string; token: string }) {
     status: () => get<HubStatus>('/api/status'),
     signInLink: () => post<{ path: string }>('/api/sign-in-link'),
     stopHub: () => post<{ stopping: true }>('/api/stop'),
+    refreshUsage: () => post<object>('/api/usage/refresh'),
     rooms: () => get<{ rooms: Room[] }>('/api/rooms').then(({ rooms }) => rooms),
     room: (id: string) => get<RoomSnapshot>(`/api/rooms/${at(id)}`),
     createRoom: (room: { name: string; projectPath: string; goal?: string }) => post<{ room: Room }>('/api/rooms', room).then(({ room }) => room),

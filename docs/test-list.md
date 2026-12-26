@@ -10,6 +10,8 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 
 - A request for changes typed as plain text, with the real agents: it should become tasks.
 
+Run on 2026-12-26, after the live dashboard: full `npm test` (816 of 816), and the dashboard at 120 by 36 while the real Claude and Antigravity answered `@all`, with the window left and chosen again.
+
 Run on 2026-12-26, after the restart following an update: full `npm test` (812; one crash test ran out of time under load and passed alone), and a real earlier hub opened with the new `hub`.
 
 Run on 2026-12-26, after plain messages get an answer: full `npm test` (809 of 809), and a question as plain text and one to `@all`, with the real Claude and Antigravity in a small project.

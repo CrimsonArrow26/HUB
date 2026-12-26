@@ -300,6 +300,9 @@ describe.concurrent('output', () => {
       call(51, 'call_mcp_tool', mcp('hub', 'hub_send_message', { to: 'all', text: 'SECRET' })),
       call(52, 'call_mcp_tool', mcp('hub', 'hub_search_files', { pattern: 'x\n'.repeat(500) })),
     ];
+    const failed = (step_index: number, name: string, message: string) =>
+      step({ step_index, state: 'ERROR', step_type: 'tool', tool_info: { name, parameters: { Path: 'C:/project/AGENTS.md' }, error: { message } } });
+    odd.push(failed(53, 'read_file', 'file does not exist'), failed(54, 'read_file', 'disk failure'));
     const lines = [...ok.lines!.slice(0, 1), ...odd, ...ok.lines!.slice(1)];
     const { turn, texts } = setup([{ lines }]);
     expect(await turn({ cwd: 'C:\\project' })).toEqual({ ok: true, sessionId: session });
@@ -307,7 +310,8 @@ describe.concurrent('output', () => {
     expect([unknown, write, send]).toEqual(['Unknown tool', 'write_file src/a.ts', 'hub_send_message all']);
     expect(search).toMatch(/^hub_search_files x x .*\.\.\.$/);
     expect(search).toHaveLength(200);
-    expect(texts('error')).toEqual(['Unknown tool failed: no reason given']);
+    expect(texts('error')).toEqual(['Unknown tool failed: no reason given', 'read_file AGENTS.md failed: disk failure']);
+    expect(texts('tool')).toContain('read_file AGENTS.md: file does not exist');
   });
 });
 

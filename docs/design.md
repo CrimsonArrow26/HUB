@@ -73,7 +73,7 @@ One Node process. State changes and their event are written in the same transact
 
 **Usage limits** are shown for every agent whose product reports them. The rest say "Not reported".
 
-**Dashboard:** `/dashboard` or `hub dashboard` draws the room as panels in the terminal, from the same state as the feed. `/app` or `hub app` opens the web interface in an Edge window without tabs; without Edge it opens in the browser.
+**Dashboard:** `/dashboard` or `hub dashboard` draws the room as panels in the terminal, from the same state as the feed. A working agent shows its time and current step. The terminal reports when its window is chosen (`CSI ?1004h`); then, when the dashboard opens and when agents finish, the hub asks for the usage limits again, at most every 30 seconds. `/app` or `hub app` opens the web interface in an Edge window without tabs; without Edge it opens in the browser.
 
 **Formatted text:** `src/client/rich.ts` turns Markdown into blocks that both interfaces draw (`src/cli/ui/Rich.ts`, `src/web/Rich.tsx`). HTML stays text, pictures aren't loaded, links show their address and can't be clicked, and a table with too many cells is shown as written, so an agent can't hide anything. The hub's own messages, commands waiting for approval and command output are never formatted.
 
