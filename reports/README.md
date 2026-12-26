@@ -4,6 +4,7 @@ One report for each finished piece of work, newest first. `progress.md` is the s
 
 | Report | Covers |
 |---|---|
+| [14](14-everything-connected.md) | Everything connected |
 | [13](13-scheduler.md) | Scheduler |
 | [12](12-command-approvals.md) | Command approvals |
 | [11](11-agent-check.md) | Agent check and control labels |

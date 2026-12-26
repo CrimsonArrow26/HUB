@@ -7,16 +7,18 @@ import { createEvents } from './events.ts';
 import { buildServer, reservePort, startServer } from './http.ts';
 import { createNotes } from './notes.ts';
 import { createTasks } from './tasks.ts';
-import { createUsage } from './usage.ts';
+import { createServices, type ServiceOptions } from './services.ts';
 
 const CLEAN_UP_EVERY_MS = 30_000;
+const ASK_USAGE_EVERY_MS = 5 * 60_000;
 
 export type Hub = {
   url: string;
   close(): Promise<void>;
 };
 
-export async function startHub({ port, dataDir }: Config): Promise<Hub> {
+/** `replace` puts other parts in, for tests. */
+export async function startHub({ port, dataDir, codexPath }: Config, replace: Partial<Pick<ServiceOptions, 'adapters' | 'env'>> = {}): Promise<Hub> {
   // First, so a second hub finds out about the running one before it opens that hub's data.
   const reserved = await reservePort(port).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'EADDRINUSE') throw error;
@@ -27,10 +29,12 @@ export async function startHub({ port, dataDir }: Config): Promise<Hub> {
     try {
       const now = Date.now;
       const ctx = { db, events: createEvents(db, now), now, newId: randomUUID, auth: createAuth(db, dataDir) };
-      const app = buildServer(ctx);
+      let url = '';
+      const services = createServices(ctx, { dataDir, env: process.env, codexPath, hubUrl: () => url, ...replace });
+      const { folder, approvals, scheduler, usage } = services;
+      const app = buildServer(ctx, services);
       const tasks = createTasks(ctx);
       const notes = createNotes(ctx);
-      const usage = createUsage(ctx);
       const attempt = (what: string, run: () => void) => {
         try {
           run();
@@ -43,16 +47,27 @@ export async function startHub({ port, dataDir }: Config): Promise<Hub> {
       writeNotes();
       // Nobody could claim a task while the hub was off.
       tasks.restartWaits();
-      const url = await startServer(app, reserved);
+      await folder.recover();
+      url = await startServer(app, reserved);
+      scheduler.start();
       const timer = setInterval(() => {
+        // First what keeps agents their tasks, then what takes tasks away, then what follows from that.
+        attempt('Keeping turns with waiting commands', approvals.keepTurns);
+        attempt('Looking after agents', scheduler.tick);
         attempt('Freeing and assigning tasks', tasks.expire);
+        folder.expire().catch((error: unknown) => console.error('Ending expired turns failed:', error));
         attempt('Forgetting old usage figures', usage.expire);
         writeNotes();
       }, CLEAN_UP_EVERY_MS);
+      // Each product reports its own trouble, so this never fails.
+      void usage.poll();
+      const usageTimer = setInterval(() => void usage.poll(), ASK_USAGE_EVERY_MS);
       return {
         url,
         async close() {
           clearInterval(timer);
+          clearInterval(usageTimer);
+          await services.close();
           await app.close();
           db.close();
         },

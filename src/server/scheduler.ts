@@ -26,6 +26,8 @@ export type SchedulerOptions = {
   mayStart?(agent: Agent, adapter: AgentAdapter): Promise<Readiness>;
   /** `signal` ends with the model turn. By default, nothing is allowed. */
   onPermission?(agentId: string, request: PermissionRequest, options: { signal: AbortSignal }): Promise<PermissionDecision>;
+  /** Ends every command the agent runs, before its files are saved. */
+  stopCommands?(agentId: string): Promise<void>;
   /** Whether something the agent started will send it a message, such as a command waiting for the owner. */
   isWaiting?(agentId: string): boolean;
   /** How long an agent may go on after handing on the folder. */
@@ -75,7 +77,7 @@ type Start = { task?: Task; claim: boolean; folderTurn?: number; reminder: boole
 
 export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler {
   const { db, events, now, newId } = ctx;
-  const { adapters, folder, mayStart = async (): Promise<Readiness> => ({ ok: true }), onPermission, isWaiting = () => false, graceMs = GRACE_MS } = options;
+  const { adapters, folder, mayStart = async (): Promise<Readiness> => ({ ok: true }), onPermission, stopCommands = async () => {}, isWaiting = () => false, graceMs = GRACE_MS } = options;
   const rooms = createRooms(ctx);
   const messages = createMessages(ctx);
   const tasks = createTasks(ctx);
@@ -204,7 +206,7 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
       const { taskId } = folder.holder(roomId)!;
       task = choices.find(({ id }) => id === taskId);
       if (!task) {
-        await folder.release(agentId);
+        await giveBack(agentId);
         folderTurn = undefined;
       }
     }
@@ -364,7 +366,7 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
     });
     // For example after planning with its own permissions, or when its task was blocked.
     const turn = holding(agentId);
-    if (turn !== undefined && tasks.held(agentId)?.id !== folder.holder(roomId)!.taskId) await folder.release(agentId);
+    if (turn !== undefined && tasks.held(agentId)?.id !== folder.holder(roomId)!.taskId) await giveBack(agentId);
   }
 
   function countUnfinished(agentId: string): void {
@@ -399,8 +401,14 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
       tasks.route(roomId);
       messages.send({ roomId, from: 'hub', to: 'user', text: `${name} ${status === 'failed' ? 'has failed' : 'is paused'}. ${reason}` });
     });
-    folder.release(id).catch((error: unknown) => report(`Saving the work of ${name}`, error));
+    giveBack(id).catch((error: unknown) => report(`Saving the work of ${name}`, error));
     letGo(id);
+  }
+
+  /** Saves the agent's unfinished files and passes the folder on. */
+  async function giveBack(agentId: string): Promise<void> {
+    await stopCommands(agentId);
+    await folder.release(agentId);
   }
 
   /** Ends what the product keeps running between turns. */
@@ -495,7 +503,7 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
       });
       const run = runs.get(agentId);
       if (run) await stopRun(run, 'stopped');
-      await folder.release(agentId);
+      await giveBack(agentId);
       letGo(agentId);
       if (holding(agentId) !== undefined) throw new HubError('conflict', `${name} has stopped, but its unfinished work could not be saved. The room says why.`);
       check(roomId);

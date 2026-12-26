@@ -231,13 +231,15 @@ describe.concurrent('turns', () => {
 
     // Notes and files that are never committed don't count.
     write(s.project, { '.hub/risks.md': 'By hand\n', '.env': 'KEY=1\n' });
-    expect(await s.folder.end(await s.start(), 'Only notes')).toMatchObject({ commit: expect.any(String), leftOut: [{ path: '.env' }] });
-    expect(await s.files('HEAD')).toEqual(['.hub/risks.md']);
+    const onlyNotes = await s.folder.end(await s.start(), 'Only notes');
+    expect(onlyNotes).toMatchObject({ leftOut: [{ path: '.env' }] });
+    // The agent changed nothing itself, so the notes wait for the next commit.
+    expect([onlyNotes.commit, await s.g('rev-parse', 'HEAD')]).toEqual([undefined, last]);
 
     write(s.project, { 'b.txt': 'owner\n' });
     expect(await s.folder.take(s.bob, s.task)).toEqual({ waitingFor: 'user' });
     expect(s.reason()).toContain('b.txt');
-    expect(await s.g('log', '-1', '--format=%s')).toBe('Only notes');
+    expect(await s.g('log', '-1', '--format=%s')).toBe('Work');
     // Undone by the owner: the waiting agent goes on.
     write(s.project, { 'b.txt': 'two\n' });
     s.rooms.setPaused(s.room, null);

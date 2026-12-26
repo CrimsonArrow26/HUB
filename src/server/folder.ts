@@ -477,7 +477,8 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
 
     const message = `${subjectOf(summary)}\n\nHub-Task: ${turn.taskId}\nHub-Turn: ${turn.turn}`;
     const author = { name: agent.name, email: `${agent.name.toLowerCase()}@agent-hub.invalid` };
-    const commit = await makeCommit(git, row, base, [...work, ...noteChanges], author, message);
+    // Notes alone wait for the next commit: the agent, such as a tester, changed nothing itself.
+    const commit = work.length === 0 ? undefined : await makeCommit(git, row, base, [...work, ...noteChanges], author, message);
     const pending: Pending = {
       save: { target: commit ?? base, from: tip ?? null, headRef, head },
       turn: { id: turn.id, commit: commit ?? null, summary },
@@ -967,11 +968,13 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       const git = await openGit(row, env);
       let text = '';
       let left = maxBytes;
+      // The hub wrote these, so they aren't part of the work.
+      const withoutNotes = noteFiles.map((file) => `:(top,exclude,literal)${row.prefix}.hub/${file}.md`);
       for (const { commit, base, turn, agentId } of found) {
         const heading = `${text ? '\n' : ''}commit ${commit}\nturn ${turn}, ${rooms.agent(agentId).name}\n\n`;
         left -= Buffer.byteLength(heading);
         if (left <= 0) return { commits, text, cut: true };
-        const args = ['diff-tree', '-r', '-M', '--patch-with-stat', '--no-color', '--no-ext-diff', '--no-textconv', '--submodule=short', base, commit];
+        const args = ['diff-tree', '-r', '-M', '--patch-with-stat', '--no-color', '--no-ext-diff', '--no-textconv', '--submodule=short', base, commit, '--', ':(top)', ...withoutNotes];
         const output = await git.run(args, { cutAfterBytes: left });
         if (output.code !== 0) throw new HubError('conflict', `Git could not show commit ${commit.slice(0, 10)}.`);
         left -= output.stdout.length;

@@ -10,7 +10,7 @@ import { createMessages } from './messages.ts';
 import { createNotes } from './notes.ts';
 import { createRooms, type Ctx } from './rooms.ts';
 import { createTasks } from './tasks.ts';
-import { createUsage } from './usage.ts';
+import type { Services } from './services.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -57,6 +57,16 @@ const newTask = z.strictObject({
 });
 const newGoal = z.strictObject({ goal: z.string() });
 const pause = z.strictObject({ reason: z.string().max(1000).default('Paused by you') });
+const decision = z.strictObject({
+  decision: z.enum(['approve', 'deny']), always: z.boolean().optional(), reason: z.string().max(1000).optional(),
+});
+const allowedCommand = z.strictObject({ command: z.string() });
+const merge = z.strictObject({ evenIfUnfinished: z.boolean().optional() });
+const keys = z.strictObject({ text: z.string().max(64 * 1024) });
+const terminalSize = z.strictObject({ cols: z.int().min(1).max(1000), rows: z.int().min(1).max(1000) });
+const outputQuery = z.object({ from: z.coerce.number().int().min(0).default(0) });
+const productCheck = z.strictObject({ model: z.string().optional() });
+const confirmation = z.strictObject({ seen: z.string() });
 const noteFile = z.enum(noteFiles);
 const wsQuery = z.object({
   room: z.string(),
@@ -66,15 +76,15 @@ const wsQuery = z.object({
 type WithId = { Params: { id: string } };
 
 /** Call `startServer` to listen, or `close` to stop. The caller closes the database. */
-export function buildServer(ctx: Ctx & { auth: Auth }): FastifyInstance {
+export function buildServer(ctx: Ctx & { auth: Auth }, services: Services): FastifyInstance {
   const { db, events, auth } = ctx;
+  const { folder, approvals, scheduler, products, terminal, usage } = services;
   const rooms = createRooms(ctx);
   const messages = createMessages(ctx);
   const tasks = createTasks(ctx);
   const notes = createNotes(ctx);
-  const usage = createUsage(ctx);
   const closing = new AbortController();
-  const mcp = createMcp(ctx, closing.signal);
+  const mcp = createMcp(ctx, closing.signal, services);
   const selectRecent = db.sql.prepare(`
     SELECT id, room_id AS roomId, sender AS "from", recipient AS "to", text, task_id AS taskId, created_at AS createdAt
     FROM messages WHERE room_id = ? ORDER BY id DESC LIMIT ${RECENT_MESSAGES}
@@ -167,6 +177,11 @@ export function buildServer(ctx: Ctx & { auth: Auth }): FastifyInstance {
       tasks: tasks.list(id),
       messages: selectRecent.all(id).reverse() as Message[],
       usage: usage.list(id),
+      folder: { isOpen: folder.isOpen(id), holder: folder.holder(id) ?? null, waiting: folder.waiting(id) },
+      approvals: approvals.pending(id),
+      runs: approvals.runs(id),
+      /** Commands the owner always allows in this project. */
+      allowed: approvals.allowed(id),
       /** Connect to /ws with this as `after` to hear everything that follows. */
       seq: Number(selectLastSeq.get(id)?.seq),
     }));
@@ -179,7 +194,8 @@ export function buildServer(ctx: Ctx & { auth: Auth }): FastifyInstance {
       const input = parseInput(newAgent, body);
       const added = db.tx(() => {
         const agent = rooms.addAgent({ roomId: params.id, ...input });
-        const token = auth.issueAgent(agent.id);
+        // The hub gives its own agents a token when it starts them.
+        const token = agent.mode === 'joined' ? auth.issueAgent(agent.id) : null;
         tasks.route(params.id);
         return { agent, token };
       });
@@ -209,6 +225,50 @@ export function buildServer(ctx: Ctx & { auth: Auth }): FastifyInstance {
       room: rooms.setPaused(id, parseInput(pause, body ?? {}).reason),
     }));
     app.post<WithId>('/api/rooms/:id/resume', ({ params: { id } }) => ({ room: rooms.setPaused(id, null) }));
+    /** Opens the project folder for this room's agents. Nothing starts before this. */
+    app.post<WithId>('/api/rooms/:id/start', async ({ params: { id } }) => ({ folder: await folder.open(id) }));
+    /** Ends the room's use of the folder and goes back to the branch the owner started from. */
+    app.post<WithId>('/api/rooms/:id/close', async ({ params: { id } }) => folder.close(id));
+    app.post<WithId>('/api/rooms/:id/keep', async ({ params: { id } }) => folder.keep(id));
+    app.post<WithId>('/api/rooms/:id/merge', async ({ params: { id }, body }) => folder.merge(id, parseInput(merge, body ?? {})));
+    app.post<WithId>('/api/rooms/:id/forget-command', ({ params: { id }, body }) => {
+      approvals.forget(id, parseInput(allowedCommand, body).command);
+      return { allowed: approvals.allowed(id) };
+    });
+    app.post<WithId>('/api/agents/:id/pause', async ({ params: { id }, body }) => {
+      await scheduler.halt(id, 'paused', parseInput(pause, body ?? {}).reason);
+      return { agent: rooms.agent(id) };
+    });
+    app.post<WithId>('/api/agents/:id/stop', async ({ params: { id } }) => {
+      await scheduler.halt(id, 'stopped', 'Stopped by you');
+      return { agent: rooms.agent(id) };
+    });
+    app.post<WithId>('/api/agents/:id/resume', ({ params: { id } }) => ({ agent: scheduler.resume(id) }));
+    app.post<WithId>('/api/approvals/:id', ({ params: { id }, body }) => {
+      const { decision: choice, ...options } = parseInput(decision, body);
+      return { approval: approvals.decide(id, choice, options) };
+    });
+    /** Output with colours and control codes, for a terminal view. */
+    app.get<WithId>('/api/runs/:id/output', ({ params: { id }, query }) => terminal.read(id, parseInput(outputQuery, query).from));
+    app.post<WithId>('/api/runs/:id/input', ({ params: { id }, body }) => {
+      approvals.input(id, parseInput(keys, body).text);
+      return { ok: true };
+    });
+    app.post<WithId>('/api/runs/:id/size', ({ params: { id }, body }) => {
+      const { cols, rows } = parseInput(terminalSize, body);
+      terminal.resize(id, cols, rows);
+      return { ok: true };
+    });
+    app.post<WithId>('/api/runs/:id/stop', async ({ params: { id } }) => ({ run: await approvals.stop('user', id) }));
+    app.get<WithId>('/api/tasks/:id/diff', async ({ params: { id } }) => folder.diff(id));
+    app.get('/api/products', async () => ({ products: await products.list(), problems: products.problems }));
+    app.post<WithId>('/api/products/:id/check', ({ params: { id }, body }, reply) => {
+      products.check(id, parseInput(productCheck, body ?? {}).model);
+      return reply.code(202).send({ started: true });
+    });
+    app.post<WithId>('/api/products/:id/confirm', async ({ params: { id }, body }) => ({
+      control: await products.confirm(id, parseInput(confirmation, body).seen),
+    }));
     app.post<WithId>('/api/tasks/:id/reopen', ({ params: { id } }) => ({ task: tasks.reopen(id) }));
     app.post<WithId>('/api/tasks/:id/assign', ({ params: { id }, body }) => ({
       task: tasks.assign(id, parseInput(assignment, body).agentId),

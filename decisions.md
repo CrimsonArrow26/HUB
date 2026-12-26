@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Notes alone make no commit in an agent's name
+A tester's turn would otherwise add a commit that holds only the hub's notes, which looks like code from the tester and becomes the commit to review. Notes go into the next commit with real work, or into the hub's own when you merge or close the room. Diffs leave them out.
+
 ## 2026-12-26 - The hub claims a task for the agent it starts
 Whether an agent can edit files is fixed when its turn starts, so the hub must know the task first. Letting the agent claim it would need a second turn for building. Sessions you opened still claim tasks themselves.
 

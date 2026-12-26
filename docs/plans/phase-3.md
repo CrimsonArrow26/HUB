@@ -42,4 +42,4 @@ Rules are in `docs/coordination.md`.
 - [x] `approved command waits until the folder is free`
 - [x] `approving twice runs once`
 - [x] `slow approval returns awaiting_approval, then wakes the agent with the result`
-- [ ] `agent token cannot approve, merge or type into a run`
+- [x] `agent token cannot approve, merge or type into a run`

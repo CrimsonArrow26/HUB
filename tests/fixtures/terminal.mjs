@@ -38,9 +38,12 @@ const modes = {
   },
   /** Prints each piece after a key press, and exits after the last. */
   pieces: (...pieces) => {
-    onKey(() => {
-      process.stdout.write(pieces.shift());
-      if (pieces.length === 0) process.exit(0);
+    onKey((keys) => {
+      // Keys typed quickly can arrive together.
+      for (const _ of keys) {
+        process.stdout.write(pieces.shift());
+        if (pieces.length === 0) process.exit(0);
+      }
     });
     say('ready');
   },

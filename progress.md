@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 06:06 - Everything connected (Phases 2 to 4)
+- **Asked:** complete the project, with a report, commit and push for each piece
+- **Changed:** new `src/server/services.ts` and `tests/hub.test.ts`; `mcp.ts`, `http.ts`, `main.ts`, `folder.ts`, `tasks.ts`, `scheduler.ts`; test helpers and settings; docs. Report: `reports/14-everything-connected.md`
+- **Checked:** build passes; full tests 733 of 741, then 740, then 741 of 741
+- **Problems:** note-only commits and notes in diffs, both fixed; six test timeouts under load and one test program that missed a key press, fixed
+- **Next:** a short live run with real agents, then phase 5
+
 ## 2026-12-26 05:58 - Scheduler (Phase 2 task 2)
 - **Asked:** agents that take turns and hand work to each other
 - **Changed:** `src/server/{scheduler,prompt}.ts`, small additions to `tasks.ts` and `folder.ts`, `tests/scheduler.test.ts`, docs. Report: `reports/13-scheduler.md`

@@ -113,6 +113,14 @@ Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.u
 - Agent tokens work only on `POST /mcp`. The interface token works only on `/api` and `/ws`.
 - `GET /api/rooms/:id` returns the room, agents, tasks, last 100 messages, `usage` and `seq`. In `usage`, `limits: null` means not reported. Connect to `/ws?room=<id>&after=<seq>` for everything later, one event per frame.
 - `POST /api/agents/:id` takes `{ model?, effort?, level? }`; null leaves the model or effort to the product. `POST /api/tasks/:id/assign` takes `{ agentId }`.
+- A room's `folder` says whether it was started, who has it and who waits. `approvals` are the commands waiting for you, `runs` the latest commands, `allowed` those you always allow.
+- `POST /api/rooms/:id/start`, `/close`, `/keep`, `/merge` (`{ evenIfUnfinished? }`) and `/forget-command` (`{ command }`). No agent starts before `/start`.
+- `POST /api/agents/:id/pause` (`{ reason? }`), `/stop` and `/resume`.
+- `POST /api/approvals/:id` takes `{ decision: 'approve' | 'deny', always?, reason? }`.
+- `GET /api/runs/:id/output?from=` returns raw terminal output. `POST /api/runs/:id/input` (`{ text }`), `/size` (`{ cols, rows }`) and `/stop`.
+- `GET /api/tasks/:id/diff`.
+- `GET /api/products` lists the kinds of agents with their label. `POST /api/products/:id/check` (`{ model? }`) starts a check that takes minutes; the list shows its result. `/confirm` takes `{ seen }`.
+- `POST /api/rooms/:id/agents` returns a `token` only for joined agents.
 - `GET /api/rooms/:id/notes/:file` returns `{ notes, problem }`, with `file` as in `decisions`. Your hand edits are only in the file itself.
 - A browser can't set headers on a WebSocket, so it offers two subprotocols: `agent-hub` and `agent-hub.token.<token>`. The hub answers only `agent-hub`. Other clients use `Authorization: Bearer`. A token in the URL is refused.
 - A client over 10 seconds behind is closed with 1013 and can reconnect with its last `seq`. Closing the hub sends 1001.

@@ -6,12 +6,12 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 - **After a major change** (a finished phase, or parts being connected): everything under "Next run", then the full `npm test`. Fix what fails, then run it again.
 - New work still comes with automated tests. One test covers similar cases, usually as a table.
 
-## Next run: when tasks, notes, turns, scheduler and terminal are connected
+## Next run: after the terminal and web interfaces
+
+Run on 2026-12-26: full `npm test`, one task from plan to merge with commands denied and approved, and closing the hub during a build.
 
 | Check | Covers |
 |---|---|
-| Full `npm test` on a clean copy | Everything automated, including the renamed text in `tests/files.test.ts` |
-| One task from plan to done with fake agents | Routing, folder turns, commits, notes, usage and wake-ups together |
 | Routing: two builders and a stage unclaimed for 5 minutes; the only strong builder at its limit with major work waiting; your assignment to a weaker agent kept over a restart; a task split, sent back to the planner and split again | Moves once, one message, assigned after the reset, no duplicate parts |
 | Agent check through the API and scheduler: check, confirm, start; close the hub during a check; change a definition before confirming | Labels are enforced, nothing left behind |
 | Stop the hub in the middle of that task and restart | Leases, unfinished turns, notes and commits recover |

@@ -58,7 +58,8 @@ export type Tasks = {
   submitPlan(
     agentId: string, taskId: string, lease: number, plan: string, split?: { size?: Size; parts?: Part[] },
   ): Task & { partIds: string[] };
-  submit(agentId: string, taskId: string, lease: number, work: { commit: string; summary: string }): Task;
+  /** The commit is null if the task needed no change to any file. */
+  submit(agentId: string, taskId: string, lease: number, work: { commit: string | null; summary: string }): Task;
   finishCheck(agentId: string, taskId: string, lease: number, verdict: Verdict, notes: string): Task;
   /** The reason goes to the planner who is picked next. */
   returnToPlanner(agentId: string, taskId: string, lease: number, reason: string): Task;
@@ -535,13 +536,13 @@ export function createTasks(ctx: Ctx): Tasks {
       });
     },
     submit(agentId, taskId, lease, { commit, summary }) {
-      checkText('Commit', commit);
+      if (commit !== null) checkText('Commit', commit);
       checkText('Summary', summary, MAX_TEXT_KB);
       return db.tx(() => {
         const task = getHeld(agentId, taskId, lease);
         checkStatus(task, 'submitted', ['in_progress']);
         const next = change(task, { ...noHolder, ...noAssignment, status: 'review', commit, summary, changesRequested: false });
-        noteProgress(next, agentId, `Built in commit ${commit}.\n\n${summary}`);
+        noteProgress(next, agentId, `${commit === null ? 'Finished without changing files.' : `Built in commit ${commit}.`}\n\n${summary}`);
         assignWaiting(task.roomId);
         return get(taskId);
       });

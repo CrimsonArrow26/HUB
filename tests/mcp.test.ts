@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -7,8 +7,8 @@ import { testServer } from './helpers.ts';
 
 type Result = { isError: boolean; text: string; data: any };
 
-async function setup() {
-  const server = await testServer();
+async function setup(options?: Parameters<typeof testServer>[0]) {
+  const server = await testServer(options);
   /** Connects the way an agent product does. */
   async function connect(token: string) {
     const client = new Client({ name: 'test', version: '1' });
@@ -46,7 +46,7 @@ function listening(ctx: { events: { subscribe: unknown } }): Promise<void> {
 }
 
 test('real MCP client completes create, claim, plan, submit, review and test', async () => {
-  const { join, tasks } = await setup();
+  const { join, tasks, project } = await setup({ git: true });
   const pat = await join('pat', ['planner']);
   const bo = await join('bo', ['builder']);
   const rae = await join('rae', ['reviewer', 'tester']);
@@ -57,30 +57,39 @@ test('real MCP client completes create, claim, plan, submit, review and test', a
   expect((await pat.call('hub_submit_plan', { taskId, lease: 1, plan: 'Total first', size: 'standard' })).data).toEqual({ status: 'ready' });
 
   const building = (await bo.call('hub_claim_task', { taskId })).data;
-  expect(building).toMatchObject({ lease: 2, task: { plan: 'Total first', planner: 'pat', detail: 'Add a cart' } });
-  expect((await bo.call('hub_submit_work', { taskId, lease: 2, summary: 'Done', commit: 'abc1234' })).data).toEqual({ commit: 'abc1234' });
+  expect(building).toMatchObject({ lease: 2, canChangeFiles: true, task: { plan: 'Total first', planner: 'pat', detail: 'Add a cart' } });
+  expect((await rae.call('hub_get_room')).data.projectFolder).toMatch(/^bo has it/);
+  writeFileSync(path.join(project, 'cart.txt'), 'total\n');
+  // A refused call must not hand on the folder.
+  expect((await bo.call('hub_submit_work', { taskId, lease: 1, summary: 'Done' })).text).toMatch(/^stale_lease/);
+  expect((await bo.call('hub_get_room')).data.projectFolder).toMatch(/^Yours/);
+  const { commit } = (await bo.call('hub_submit_work', { taskId, lease: 2, summary: 'Done' })).data;
+  expect(commit).toMatch(/^[0-9a-f]{40}$/);
 
   const review = (await rae.call('hub_claim_task', { taskId })).data;
-  expect(review).toMatchObject({ lease: 3, task: { builder: 'bo', commit: 'abc1234', summary: 'Done' } });
+  expect(review).toMatchObject({ lease: 3, task: { builder: 'bo', commit, summary: 'Done' }, canChangeFiles: false });
+  const diff = (await rae.call('hub_read_diff', { taskId })).data;
+  expect(diff).toMatchObject({ commits: [{ commit, by: 'bo', summary: 'Done' }], diff: expect.stringContaining('+total') });
   expect((await rae.call('hub_finish_check', { taskId, lease: 3, verdict: 'changes', notes: 'Round it' })).data).toEqual({ status: 'ready' });
   expect((await bo.call('hub_claim_task', { taskId })).data).toMatchObject({ lease: 4, task: { notes: 'Round it' } });
-  expect((await bo.call('hub_return_to_planner', { taskId, lease: 4, reason: 'Round how?' })).data).toEqual({ status: 'open' });
+  expect((await bo.call('hub_return_to_planner', { taskId, lease: 4, reason: 'Round how?' })).data).toMatchObject({ status: 'open' });
   expect((await pat.call('hub_claim_task', { taskId })).data).toMatchObject({ lease: 5, task: { plan: 'Total first', notes: 'Round how?' } });
   await pat.call('hub_submit_plan', { taskId, lease: 5, plan: 'Round up', size: 'standard' });
   await bo.call('hub_claim_task', { taskId });
-  await bo.call('hub_submit_work', { taskId, lease: 6, summary: 'Rounded', commit: 'abc1235' });
+  await bo.call('hub_submit_work', { taskId, lease: 6, summary: 'Rounded' });
   await rae.call('hub_claim_task', { taskId });
   expect((await rae.call('hub_finish_check', { taskId, lease: 7, verdict: 'pass', notes: '' })).data).toEqual({ status: 'testing' });
   await rae.call('hub_claim_task', { taskId });
-  expect((await rae.call('hub_block_task', { taskId, lease: 8, reason: 'No browser' })).data).toEqual({ status: 'blocked' });
+  expect((await rae.call('hub_block_task', { taskId, lease: 8, reason: 'No browser' })).data).toMatchObject({ status: 'blocked' });
   tasks.reopen(taskId);
   await bo.call('hub_claim_task', { taskId });
-  await bo.call('hub_submit_work', { taskId, lease: 9, summary: 'Same', commit: 'abc1235' });
+  await bo.call('hub_submit_work', { taskId, lease: 9, summary: 'Same' });
   for (const [lease, status] of [[10, 'testing'], [11, 'done']]) {
     await rae.call('hub_claim_task', { taskId });
-    expect((await rae.call('hub_finish_check', { taskId, lease, verdict: 'pass', notes: 'Good' })).data).toEqual({ status });
+    expect((await rae.call('hub_finish_check', { taskId, lease, verdict: 'pass', notes: 'Good' })).data).toMatchObject({ status });
   }
-  expect(tasks.get(taskId)).toMatchObject({ status: 'done', plan: 'Round up', commit: 'abc1235' });
+  expect(tasks.get(taskId)).toMatchObject({ status: 'done', plan: 'Round up', commit });
+  expect((await bo.call('hub_get_room')).data.projectFolder).toMatch(/^Free/);
 });
 
 test('tools are described to any client', async () => {
@@ -91,9 +100,10 @@ test('tools are described to any client', async () => {
   expect(tools.map((tool) => tool.name)).toEqual([
     'hub_get_room', 'hub_send_message', 'hub_check_inbox', 'hub_create_task', 'hub_claim_task', 'hub_submit_plan',
     'hub_ask_helper', 'hub_submit_work', 'hub_finish_check', 'hub_return_to_planner', 'hub_block_task', 'hub_add_note',
+    'hub_list_files', 'hub_read_file', 'hub_search_files', 'hub_read_diff', 'hub_run_command', 'hub_read_run', 'hub_stop_run',
   ]);
   for (const { name, description, inputSchema } of tools) {
-    expect(description, name).toMatch(/[Rr]eturns|Shows/);
+    expect(description, name).toMatch(/[Rr]eturns|Shows|Lists|Finds|Runs|Stops/);
     expect(inputSchema.type, name).toBe('object');
   }
   expect(tools.find((tool) => tool.name === 'hub_check_inbox')?.inputSchema.required ?? []).toEqual([]);
@@ -136,7 +146,7 @@ test('get_room tells an agent who it is and what to do next', async () => {
 });
 
 test('planner splits a plan, and a builder asks a helper', async () => {
-  const { join, addTask, addAgent, connect, room } = await setup();
+  const { join, addTask, addAgent, connect, room } = await setup({ git: true });
   const pat = await join('pat', ['planner']);
   const bo = await join('bo', ['builder']);
   const taskId = addTask('Accounts');
@@ -269,7 +279,10 @@ test('agent cannot see or affect another room', async () => {
     ['hub_create_task', { title: 'x', detail: 'x', dependsOn: [taskId] }],
     ['hub_claim_task', { taskId }],
     ['hub_submit_plan', { taskId, lease: 1, plan: text, size: 'light' }],
-    ['hub_submit_work', { taskId, lease: 1, summary: text, commit: 'abc1234' }],
+    ['hub_submit_work', { taskId, lease: 1, summary: text }],
+    ['hub_read_diff', { taskId }],
+    ['hub_read_run', { runId: 'x' }],
+    ['hub_stop_run', { runId: 'x' }],
     ['hub_finish_check', { taskId, lease: 1, verdict: 'pass', notes: '' }],
     ['hub_return_to_planner', { taskId, lease: 1, reason: text }],
     ['hub_block_task', { taskId, lease: 1, reason: text }],
@@ -291,7 +304,6 @@ test('refused and broken calls come back as tool errors', async () => {
   expect((await pat.call('hub_submit_plan', { taskId: first, lease: 9, plan: 'x', size: 'light' })).text).toMatch(/^stale_lease: /);
   expect((await pat.call('hub_submit_plan', { taskId: first, lease: '1' })).text).toMatch(/^invalid: .*lease.*plan/);
   expect((await pat.call('hub_check_inbox', { waitSeconds: 46 })).text).toMatch(/^invalid: .*waitSeconds.*45/);
-  expect((await pat.call('hub_submit_work', { taskId: first, lease: 1, summary: 'x', commit: 'main' })).text).toMatch(/^invalid: .*hash/);
   expect((await pat.call('rm_rf')).text).toMatch(/^not_found: .*rm_rf/);
 
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
