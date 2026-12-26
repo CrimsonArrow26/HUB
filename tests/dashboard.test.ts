@@ -9,7 +9,7 @@ import type { FeedItem } from '../src/cli/ui/feed.ts';
 import type { RoomState } from '../src/client/store.ts';
 
 const NOW = 1_800_000_000_000;
-const [UP, DOWN, RIGHT, ESC] = ['\x1b[A', '\x1b[B', '\x1b[C', '\x1b'];
+const [UP, DOWN, RIGHT, LEFT, ESC] = ['\x1b[A', '\x1b[B', '\x1b[C', '\x1b[D', '\x1b'];
 const task = (id: string, title: string, status: string, more = {}) => ({ id, title, status, detail: `Details of ${title}`, plan: null, size: 'light', sendBacks: 0, holderId: null, assignedTo: null, assignReason: null, ...more });
 const agent = (id: string, status = 'idle') => ({ id, name: id, status, statusReason: null, platform: id, roles: ['builder'], model: null, level: 'strong' });
 
@@ -68,18 +68,42 @@ test('a wide window shows tasks by stage, agents with limits, commands and activ
   expect(shown()).not.toContain('gone');
   expect(size(shown())).toEqual({ rows: 24, columns: 120 });
 
-  // Down goes on to the next stage. Enter opens the task, whose long plan can be scrolled to its end.
-  await press(DOWN, '\r');
+  // Right goes on to the next stage. Enter opens the task, whose long plan can be scrolled to its end.
+  await press(RIGHT, '\r');
   expect(shown()).toContain('Building, claude');
   expect(shown()).not.toContain('end');
   await press('\x1b[6~', '\x1b[6~', '\x1b[6~');
   expect(shown()).toContain('end');
   expect(size(shown()).rows).toBeLessThanOrEqual(24);
-  await press(ESC, RIGHT, UP, '\r');
+  await press(ESC, DOWN, '\r');
   expect(shown()).toContain('Latest output');
   await press('\r', RIGHT, '\r', ESC);
   // Running commands come first.
   expect(opened).toEqual(['r2', 'back']);
+});
+
+test('the arrows reach every panel, also empty ones', async () => {
+  const { press, shown } = draw(120, 24);
+  /** The title in the frame drawn with thick lines. */
+  const chosen = () => shown().match(/┃ ([A-Z][a-z]+)/)?.[1];
+  await sleep(100);
+  const seen = [chosen()];
+  for (let i = 0; i < 9; i++) {
+    await press(RIGHT);
+    seen.push(chosen());
+  }
+  expect(seen).toEqual(['Plan', 'Build', 'Review', 'Test', 'Blocked', 'Done', 'Agents', 'Commands', 'Activity', 'Plan']);
+  await press(LEFT, UP);
+  expect(chosen()).toBe('Blocked');
+  await press(LEFT, LEFT, DOWN);
+  expect(chosen()).toBe('Commands');
+  // Within a list, up and down choose first.
+  await press(DOWN);
+  expect(shown()).toContain('> npm test');
+  await press(UP);
+  expect(chosen()).toBe('Commands');
+  await press(UP);
+  expect(chosen()).toBe('Review');
 });
 
 test('a long limit name is cut, and its bar stays whole', async () => {

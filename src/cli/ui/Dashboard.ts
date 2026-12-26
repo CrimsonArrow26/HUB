@@ -34,11 +34,17 @@ type Props = {
 export function Dashboard({ state, items, columns, rows, now, isActive, detail, onDetail, onRun, onBack }: Props) {
   const [panel, setPanel] = useState<Panel>('Tasks');
   const [chosen, setChosen] = useState<Partial<Record<Panel, string>>>({});
+  /** The stage the owner went to. A chosen task that moves on takes the choice with it. */
+  const [stage, setStage] = useState<number | null>(null);
   const [up, setUp] = useState(0);
-  const tasks = stages.flatMap(({ statuses }) => state.tasks.filter(({ status }) => statuses.includes(status)));
+  const isWide = columns >= WIDE.columns && rows >= WIDE.rows;
+  const board = stages.map(({ title, statuses }) => ({ title, cards: state.tasks.filter(({ status }) => statuses.includes(status)) }));
+  const tasks = board.flatMap(({ cards }) => cards);
+  const withChosen = board.findIndex(({ cards }) => cards.some(({ id }) => id === chosen.Tasks));
+  const stageAt = withChosen >= 0 ? withChosen : (stage ?? Math.max(0, board.findIndex(({ cards }) => cards.length > 0)));
   const agents = state.agents.filter(({ status }) => status !== 'stopped');
   const runs = state.runs.toSorted((a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.createdAt - a.createdAt);
-  const ids: Record<Panel, string[]> = { Tasks: tasks.map(({ id }) => id), Agents: agents.map(({ id }) => id), Commands: runs.map(({ id }) => id), Activity: [] };
+  const ids: Record<Panel, string[]> = { Tasks: (isWide ? board[stageAt]!.cards : tasks).map(({ id }) => id), Agents: agents.map(({ id }) => id), Commands: runs.map(({ id }) => id), Activity: [] };
   // By id, so that the choice stays on the same thing when the list changes.
   const at = (which: Panel) => Math.max(0, ids[which].indexOf(chosen[which] ?? ''));
   const chosenIn = (which: Panel) => (panel === which && !detail ? ids[which][at(which)] : undefined);
@@ -62,9 +68,27 @@ export function Dashboard({ state, items, columns, rows, now, isActive, detail, 
       const list = ids[panel];
       if (list.length > 0) setChosen({ ...chosen, [panel]: list[Math.max(0, Math.min(list.length - 1, at(panel) + by))]! });
     };
+    const goToStage = (index: number) => {
+      setPanel('Tasks');
+      setStage(index);
+      setChosen({ ...chosen, Tasks: board[index]!.cards[0]?.id });
+    };
     if (key.escape) return onBack();
-    if (key.rightArrow || (key.tab && !key.shift)) return go(1);
-    if (key.leftArrow || key.tab) return go(-1);
+    if (key.tab) return go(key.shift ? -1 : 1);
+    if (isWide) {
+      // The arrows go where the panels are: stages above, three panels below. After the end of a row comes the other row.
+      const below = panels.slice(1);
+      const column = below.indexOf(panel);
+      if (key.leftArrow || key.rightArrow) {
+        const next = (column < 0 ? stageAt : stages.length + column) + (key.rightArrow ? 1 : -1);
+        const place = (next + stages.length + below.length) % (stages.length + below.length);
+        return place < stages.length ? goToStage(place) : setPanel(below[place - stages.length]!);
+      }
+      if (key.downArrow && column < 0 && at('Tasks') >= ids.Tasks.length - 1) return setPanel(below[Math.floor((stageAt * below.length) / stages.length)]!);
+      if (key.upArrow && column >= 0 && at(panel) === 0) return goToStage((column * stages.length) / below.length);
+    }
+    if (key.rightArrow) return go(1);
+    if (key.leftArrow) return go(-1);
     if (key.upArrow) return step(-1);
     if (key.downArrow) return step(1);
     const id = ids[panel][at(panel)];
@@ -95,16 +119,15 @@ export function Dashboard({ state, items, columns, rows, now, isActive, detail, 
       h(Row, { isChosen }, oneLine(task.title)),
       h(Text, { dimColor: true, wrap: 'truncate' }, `  ${isOpenTask(task) ? (who ? nameOf(state, who) : 'Nobody yet') : taskWords[task.status]}`));
   };
-  const board = (width: number, height: number) => {
-    const columnsOf = stages.map(({ title, statuses }) => ({ title, cards: tasks.filter(({ status }) => statuses.includes(status)) }));
-    const used = columnsOf.filter(({ cards }) => cards.length > 0).length;
+  const drawBoard = (width: number, height: number) => {
+    const used = board.filter(({ cards }) => cards.length > 0).length;
     const each = Math.floor((width - (stages.length - used) * EMPTY_STAGE) / Math.max(1, used));
     return h(Box, { key: 'Tasks', width, height },
-      ...columnsOf.map(({ title, cards }, index) => {
+      ...board.map(({ title, cards }, index) => {
         const mine = cards.findIndex(({ id }) => id === chosenIn('Tasks'));
         return h(Frame, {
           key: title, title: `${title} ${cards.length}`, width: cards.length > 0 ? each : used > 0 ? EMPTY_STAGE : Math.floor(width / stages.length), height,
-          isChosen: panel === 'Tasks' && (mine >= 0 || (tasks.length === 0 && index === 0)),
+          isChosen: panel === 'Tasks' && index === stageAt,
         }, ...around(cards, mine, Math.floor((height - 3) / 2)).map((task) => taskRows(task, task.id === chosenIn('Tasks'))));
       }));
   };
@@ -130,7 +153,7 @@ export function Dashboard({ state, items, columns, rows, now, isActive, detail, 
           h(Text, { dimColor: true, wrap: 'truncate' }, limit ? ` ${Math.round(limit.usedPercent)}% of ${oneLine(limit.label)}` : 'Limits not reported')));
     }));
   const runList = (width: number, height: number) => h(Frame, { key: 'Commands', title: `Commands ${runs.length}`, width, height, isChosen: panel === 'Commands' },
-    runs.length === 0 ? hint('No commands yet') : null,
+    runs.length === 0 ? hint('Agents have run none yet') : null,
     ...around(runs, at('Commands'), Math.floor((height - 3) / 2)).map((run) => h(Box, { key: run.id, flexDirection: 'column', height: 2, flexShrink: 0 },
       h(Row, { isChosen: run.id === chosenIn('Commands') }, exactText(run.command).replaceAll('\n', ' ')),
       h(Text, { wrap: 'truncate' }, `  ${shortId(run.id)}  `, h(Text, { color: colourOf({ tone: runTone(run) }) }, runStatus(run)), h(Text, { dimColor: true }, `, ${nameOf(state, run.agentId)}`)))));
@@ -138,12 +161,12 @@ export function Dashboard({ state, items, columns, rows, now, isActive, detail, 
     ...items.filter((item) => item.at !== null).slice(-Math.max(1, height - 3)).map((item) =>
       h(Text, { key: item.key, wrap: 'truncate', dimColor: item.quiet }, `${timeOf(item)} `, h(Text, { bold: item.agent !== undefined, color: colourOf(item) }, item.who), `: ${item.blocks ? flatText(item.blocks) : oneLine(item.text)}`)));
 
-  const keys = hint('Left/Right Panel   Up/Down Choose   Enter Open   Esc Close dashboard   Type / for commands');
-  if (columns >= WIDE.columns && rows >= WIDE.rows) {
+  const keys = hint(`${isWide ? 'Arrows Move' : 'Left/Right Panel   Up/Down Choose'}   Enter Open   Esc Close dashboard   Type / for commands`);
+  if (isWide) {
     const upper = Math.ceil((rows - 2) / 2);
     const lower = rows - 2 - upper;
     const third = Math.floor(columns / 3);
-    return h(Box, { flexDirection: 'column', width: columns, height: rows, overflow: 'hidden' }, header, board(columns, upper),
+    return h(Box, { flexDirection: 'column', width: columns, height: rows, overflow: 'hidden' }, header, drawBoard(columns, upper),
       h(Box, { height: lower }, agentList(third, lower), runList(third, lower), activity(columns - 2 * third, lower)), keys);
   }
   const only = { Tasks: taskList, Agents: agentList, Commands: runList, Activity: activity }[panel];
