@@ -9,6 +9,8 @@ export function Settings({ api, state }: RoomProps) {
   const { value, problem, reload } = useLoad(() => api.room(room.id).then(({ allowed }) => allowed), state.runs.length);
   const forgetting = useAction();
   const folderAction = useAction();
+  const notes = useLoad(() => api.noteSettings(room.id).then(({ stayHere }) => stayHere), folder.isOpen);
+  const changingNotes = useAction();
   const [done, setDone] = useState<string | null>(null);
   const [isClosing, setClosing] = useState(false);
   return (
@@ -49,6 +51,20 @@ export function Settings({ api, state }: RoomProps) {
           {folder.isOpen && <p className="meta prose">Use this if you edited files in the folder yourself. They are committed under your name.</p>}
           <Problem text={folderAction.problem} />
           <p role="status">{done}</p>
+        </section>
+        <section>
+          <h2>Shared notes</h2>
+          {notes.value !== null && notes.value !== undefined && (
+            <>
+              <p className="quiet prose" role="status">{notes.value ? <>Notes stay on this PC. Git leaves out the files in <code>.hub</code>.</>
+                : <>Notes in <code>.hub</code> are committed with the work. After you merge and push, everyone who can see the project can read them.</>}</p>
+              <div className="actions">
+                <Button isBusy={changingNotes.isBusy} onClick={() => void changingNotes.run(() => api.setNoteSettings(room.id, !notes.value).then(notes.reload))}>{notes.value ? 'Commit notes with the work' : 'Keep notes on this PC only'}</Button>
+              </div>
+              <p className="meta prose">Applies to every room in this project.</p>
+            </>
+          )}
+          <Problem text={notes.problem ?? changingNotes.problem} />
         </section>
         {folder.isOpen && (
           <section className="danger-zone">

@@ -80,6 +80,7 @@ const decision = z.strictObject({
 });
 const hookDecision = z.strictObject({ decision: z.enum(['keep', 'discard']), reason: z.string().max(1000).optional() });
 const allowedCommand = z.strictObject({ command: z.string() });
+const noteSettings = z.strictObject({ stayHere: z.boolean() });
 const merge = z.strictObject({ evenIfUnfinished: z.boolean().optional() });
 const keys = z.strictObject({ text: z.string().max(64 * 1024) });
 const terminalSize = z.strictObject({ cols: z.int().min(1).max(1000), rows: z.int().min(1).max(1000) });
@@ -293,6 +294,12 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
     /** Ends the room's use of the folder and goes back to the branch the owner started from. */
     app.post<WithId>('/api/rooms/:id/close', async ({ params: { id } }) => folder.close(id));
     app.post<WithId>('/api/rooms/:id/keep', async ({ params: { id } }) => folder.keep(id));
+    /** Whether the shared notes stay on this PC or are committed with the work. */
+    app.get<WithId>('/api/rooms/:id/note-settings', async ({ params: { id } }) => ({ stayHere: await folder.notesStayHere(id) }));
+    app.post<WithId>('/api/rooms/:id/note-settings', async ({ params: { id }, body }) => {
+      await folder.setNotesStayHere(id, parseInput(noteSettings, body).stayHere);
+      return { stayHere: await folder.notesStayHere(id) };
+    });
     app.post<WithId>('/api/rooms/:id/merge', async ({ params: { id }, body }) => folder.merge(id, parseInput(merge, body ?? {})));
     app.post<WithId>('/api/rooms/:id/forget-command', ({ params: { id }, body }) => {
       approvals.forget(id, parseInput(allowedCommand, body).command);

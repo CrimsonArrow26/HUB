@@ -76,8 +76,6 @@ An agent that speaks the Agent Client Protocol needs only a JSON file, no code. 
 4. Run `npm run build` and `npm test`.
 5. Open a pull request that says what changed, why, and how you checked it. Add a screenshot for changes you can see.
 
-You don't need to add to `progress.md` or `reports/`; the maintainer keeps those.
-
 You may use coding agents to write your change. You are responsible for it: read it, understand it and test it.
 
 By contributing, you agree that your work is under the [MIT license](LICENSE).

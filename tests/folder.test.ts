@@ -95,6 +95,55 @@ const snapshot = async ({ g, project }: Setup) => [
   await g('status', '--porcelain'), readFileSync(join(project, 'a.txt'), 'utf8'),
 ];
 
+describe.concurrent('notes on this PC only', () => {
+  test('git leaves the notes out in every way the work is saved, also when set during a turn', async (t) => {
+    const s = setup(t);
+    const { folder, room, notes, ann, project } = s;
+    const note = (title: string) => notes.add({ roomId: room, by: ann, file: 'risks', title, text: 'Text' });
+    const exclude = () => readFileSync(join(project, '.git', 'info', 'exclude'), 'utf8');
+    expect(await folder.notesStayHere(room)).toBe(false);
+    await folder.open(room);
+    const turn = await s.start();
+    await folder.setNotesStayHere(room, true);
+    await folder.setNotesStayHere(room, true);
+    expect(exclude().match(/\.hub\/\*\.md/g)).toHaveLength(1);
+    note('One');
+    write(project, { 'a.txt': 'ann\n' });
+    // The owner's change isn't taken for the agent's.
+    expect(await folder.end(turn, 'Work')).toMatchObject({ notices: [], commit: expect.any(String) });
+    expect(folder.hookChanges(room)).toEqual([]);
+    expect(await s.files('HEAD')).toEqual(['a.txt']);
+    expect(await s.g('status', '--porcelain', '-uall')).toBe('');
+    expect(await folder.merge(room, { evenIfUnfinished: true })).toMatchObject({ ok: true });
+    await folder.close(room);
+    expect(await s.g('log', '--all', '--format=', '--name-only')).not.toContain('.hub');
+    expect(readFileSync(join(project, '.hub', 'risks.md'), 'utf8')).toContain('One');
+
+    // Back to committing them. From then on it can't be undone by the setting.
+    await folder.setNotesStayHere(room, false);
+    expect(exclude()).not.toContain('*.md');
+    expect(exclude()).toContain('turn.json');
+    await folder.open(room);
+    const next = await s.start();
+    write(project, { 'a.txt': 'more\n' });
+    await folder.end(next, 'More');
+    expect(await s.files('HEAD')).toEqual(['.hub/risks.md', 'a.txt']);
+    await expect(folder.setNotesStayHere(room, true)).rejects.toMatchObject({ code: 'conflict', message: expect.stringContaining('.hub/risks.md') });
+    expect(await folder.notesStayHere(room)).toBe(false);
+  });
+
+  test('a project in a subfolder, and one whose own rules ignore .hub', async (t) => {
+    const s = setup(t);
+    const shop = s.addRoom('Sub', join(s.project, 'apps', 'shop'));
+    await s.folder.setNotesStayHere(shop, true);
+    expect(await s.folder.notesStayHere(shop)).toBe(true);
+    expect(await s.folder.notesStayHere(s.room)).toBe(false);
+    write(s.project, { '.gitignore': '.hub/\n' });
+    expect(await s.folder.notesStayHere(s.room)).toBe(true);
+    await expect(s.folder.setNotesStayHere(s.room, false)).rejects.toMatchObject({ code: 'conflict' });
+  });
+});
+
 describe.concurrent('turns', () => {
   test('two agents taking the turn: exactly one gets it, the other is queued and woken next', async (t) => {
     const s = setup(t);

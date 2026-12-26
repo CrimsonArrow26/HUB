@@ -67,7 +67,7 @@ Reason...
 - Entries are only added, never rewritten. A correction is a new entry.
 - Headings inside an agent's text are escaped, so text can't imitate an entry by someone else.
 - You can edit the files by hand; the hub adds below your changes. If a file changes outside the hub, the next entry says so.
-- Notes are committed with the work. Agents are told not to put secrets in them.
+- Notes are committed with the work, unless the owner keeps them on this PC with `/notes local` or in Settings. The hub then adds the project's `.hub/*.md` to `.git/info/exclude`, which covers every room in the project. It refuses if a commit of the room's branches already holds notes, because Git would go on following them. Agents are told not to put secrets in them.
 - These files are separate from your project's own `decisions.md` and `progress.md`, which the hub doesn't touch.
 
 ## Planning first

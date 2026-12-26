@@ -1,6 +1,6 @@
 # Agent Hub design
 
-Approved 2026-12-26. Tool, table and adapter contracts are in [protocol.md](protocol.md); connecting any agent is covered in [agents.md](agents.md); threats are in [security.md](security.md); build steps are in [plans/](plans/).
+Approved 2026-12-26. Tool, table and adapter contracts are in [protocol.md](protocol.md); connecting any agent is covered in [agents.md](agents.md); threats are in [security.md](security.md).
 
 ## Context
 

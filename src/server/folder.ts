@@ -88,6 +88,10 @@ export type Folder = {
   next(roomId: string): Promise<void>;
   /** Commits what changed outside a turn as the owner's, then resumes a room that was paused for it. */
   keep(roomId: string): Promise<Saved>;
+  /** Whether git leaves the shared notes out, so that they stay on this PC. */
+  notesStayHere(roomId: string): Promise<boolean>;
+  /** For every room in the project. Refused if git already has the notes, because it would go on following them. */
+  setNotesStayHere(roomId: string, stay: boolean): Promise<void>;
   diff(taskId: string, maxBytes?: number): Promise<TaskDiff>;
   /** The task's latest commit, for submitting work that needed no further change. */
   commitOf(taskId: string): string | undefined;
@@ -894,11 +898,66 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
   /** Keeps existing entries, and adds the turn file if it isn't there. */
   async function excludeTurnFile(row: Row): Promise<void> {
     const path = join(row.commonDir, 'info', 'exclude');
-    const line = `/${row.prefix.replace(/[\\*?[\]!# ]/g, '\\$&')}.hub/turn.json*`;
+    const line = excludeLine(row, 'turn.json*');
     const text = await readFile(path, 'utf8').catch(() => '');
     if (text.split(/\r?\n/).includes(line)) return;
     await mkdir(dirname(path), { recursive: true });
     await appendFile(path, `${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`);
+  }
+
+  /** The branches this room works with, or the project's current one. */
+  async function findCommittedNotes(git: Git, repo: Repo, roomId: string): Promise<string[]> {
+    const row = find(roomId);
+    const found = new Set<string>();
+    for (const ref of ['HEAD', ...(row ? [`refs/heads/${row.branch}`, `refs/heads/${row.startBranch}`] : [])]) {
+      const { code, stdout } = await git.run(['ls-tree', '--full-tree', '--name-only', '-z', ref, '--', `${repo.prefix}.hub/`]);
+      if (code !== 0) continue;
+      for (const path of stdout.toString('utf8').split('\0')) {
+        if (noteFiles.some((file) => path.toLowerCase() === `${repo.prefix}.hub/${file}.md`.toLowerCase())) found.add(path);
+      }
+    }
+    return [...found];
+  }
+
+  async function areNotesIgnored(git: Git, repo: Repo): Promise<boolean> {
+    const { code } = await git.run(['check-ignore', '--quiet', '--no-index', '--', `${repo.prefix}.hub/${noteFiles[0]}.md`]);
+    if (code > 1) throw new HubError('conflict', 'Git could not tell whether it leaves the notes out.');
+    return code === 0;
+  }
+
+  async function setNotesStayHere(roomId: string, stay: boolean): Promise<void> {
+    const repo = await findRepo(rooms.get(roomId).projectPath, env);
+    const rootKey = repo.root.toLowerCase();
+    await locked(rootKey, async () => {
+      const git = await openGit(repo, env);
+      if (stay) {
+        const committed = await findCommittedNotes(git, repo, roomId);
+        if (committed.length > 0) {
+          throw new HubError('conflict', `Git already has notes of this project: ${listPaths(committed)}. This setting can't take them out of earlier commits. Remove them from git yourself first, or use it in a project without committed notes.`);
+        }
+      }
+      if ((await areNotesIgnored(git, repo)) === stay) return;
+      const line = excludeLine(repo, '*.md');
+      const change = (text: string) => {
+        const others = text.split(/(?<=\n)/).filter((entry) => entry.trimEnd() !== line).join('');
+        return stay ? `${others}${others && !others.endsWith('\n') ? '\n' : ''}${line}\n` : others;
+      };
+      const path = join(repo.commonDir, 'info', 'exclude');
+      await mkdir(dirname(path), { recursive: true });
+      await replaceFile(path, change(await readFile(path, 'utf8').catch(() => '')));
+      // So that the change isn't taken for one by the agent whose turn it is.
+      const active = selectActive.get(rootKey);
+      const row = active && find(String(active.roomId));
+      const before = row && (await readBefore(row));
+      if (before) {
+        const text = change(Buffer.from(before.settings['info/exclude'] ?? '', 'base64').toString('utf8'));
+        const settings = { ...before.settings, 'info/exclude': Buffer.from(text).toString('base64') };
+        await replaceFile(beforePath(row), JSON.stringify({ ...before, settings } satisfies Before));
+      }
+      if ((await areNotesIgnored(git, repo)) !== stay) {
+        throw new HubError('conflict', `Your own git ignore rules decide about the .hub folder. Change them ${stay ? 'to leave the notes out' : 'to have the notes committed'}.`);
+      }
+    });
   }
 
   async function open(roomId: string): Promise<OpenFolder> {
@@ -961,6 +1020,12 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
 
   return {
     open,
+    async notesStayHere(roomId) {
+      const repo = await findRepo(rooms.get(roomId).projectPath, env);
+      const git = await openGit(repo, env);
+      return (await areNotesIgnored(git, repo)) && (await findCommittedNotes(git, repo, roomId)).length === 0;
+    },
+    setNotesStayHere,
     isOpen: (roomId) => find(roomId)?.status === 'open',
     async close(roomId) {
       return locked(getOpen(roomId).rootKey, async () => {
@@ -1284,6 +1349,11 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
     setPending.run(JSON.stringify({ save } satisfies Pending), row.roomId);
     await settle(git, row.roomId);
   }
+}
+
+/** A line of `.git/info/exclude` for something in the project's `.hub` folder. */
+function excludeLine({ prefix }: Repo, name: string): string {
+  return `/${prefix.replace(/[\\*?[\]!# ]/g, '\\$&')}.hub/${name}`;
 }
 
 function stale(turn: number): HubError {

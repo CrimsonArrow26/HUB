@@ -79,6 +79,8 @@ export function createApi({ url, token }: { url: string; token: string }) {
     setGoal: (id: string, goal: string) => post<object>(`/api/rooms/${at(id)}/goal`, { goal }),
     forget: (id: string, command: string) => post<{ allowed: string[] }>(`/api/rooms/${at(id)}/forget-command`, { command }),
     notes: (id: string, file: NoteFile) => get<{ notes: Note[]; problem: string | null }>(`/api/rooms/${at(id)}/notes/${file}`),
+    noteSettings: (id: string) => get<{ stayHere: boolean }>(`/api/rooms/${at(id)}/note-settings`),
+    setNoteSettings: (id: string, stayHere: boolean) => post<{ stayHere: boolean }>(`/api/rooms/${at(id)}/note-settings`, { stayHere }),
     send: (id: string, to: string, text: string) => post<{ message: Message }>(`/api/rooms/${at(id)}/messages`, { to, text }),
     addTask: (id: string, task: { title: string; detail: string; size?: Size }) => post<{ task: Task }>(`/api/rooms/${at(id)}/tasks`, task),
     addAgent: (id: string, agent: { name: string; platform: string; roles: Role[]; mode: Agent['mode'] } & ModelChanges) =>

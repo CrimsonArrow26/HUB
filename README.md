@@ -20,7 +20,7 @@ Agent Hub runs on your own PC and uses the agents you are already signed in to.
 - **One project folder, one turn.** Only the agent whose turn it is may change files. The others read. Each turn's work becomes one commit under that agent's name.
 - **Plan first.** Every task is planned before it is built. Stronger models get the major work, smaller ones the light work.
 - **Shared terminal.** Everyone sees every command and its output. A dev server passes to the next agent when its own can't go on. A short list of safe commands runs at once, the rest wait for your click.
-- **Shared notes.** Decisions, risks, questions and findings are kept in `.hub/`, each entry with the agent's name and the time.
+- **Shared notes.** Decisions, risks, questions and findings are kept in `.hub/`, each entry with the agent's name and the time. They are committed with the work, unless you choose to keep them on your PC.
 - **Usage limits** of every agent that reports them, with reset times.
 - **Two interfaces:** in the terminal and in the browser.
 
@@ -94,6 +94,7 @@ Approve or deny commands as they come up, in the terminal or in the browser with
 | `/tasks`, `/runs`, `/usage`, `/notes` | See tasks, commands, usage limits and shared notes |
 | `/terminals` | See one pane per working agent |
 | `/pause`, `/resume` | Pause and resume the room |
+| `/notes local` | Keep the shared notes out of Git |
 | `/web` | Open the same room in the browser |
 | `/merge` | Put the finished work on your branch |
 | `/help` | See everything else |
@@ -105,6 +106,8 @@ Closing the window leaves the agents working. `hub status` shows what runs, and 
 **Connect a session you opened yourself**, in an IDE or a terminal: use `/connect <name>`, or **Add agent** in the browser, and follow the steps it shows. The hub can't wake such a session, so you prompt it when there is work.
 
 **Keep tool files out of Git's sight.** Some tools write into the project while they work, for example a Claude Code hook that keeps a file in `.claude/`. The hub sees that as an outside change and pauses the room. Add such files to `.gitignore`.
+
+**Keep notes private.** The notes in `.hub/` are committed with the work, so anyone who can see your repository can read them once you push. To keep them on your PC, type `/notes local` before you set the first goal, or use **Settings** in the browser. It covers every room in that project. `/notes commit` turns it back. Notes that Git already has stay in its history.
 
 **Ask for a hook.** Type, for example, `@claude add a hook that formats code after each edit`. When the turn ends, the hub takes the change out of the folder and shows you the exact text. **Keep change** puts it in place and commits it as that agent; **Discard change** leaves it out. You are asked about every change an agent makes to `.claude`, `.codex`, `.agents`, `.vscode`, `.mcp.json` and similar, because they can start programs in tools you open in the project. Git hooks and Git settings that can start programs or hide files are treated the same way; other Git settings, such as a new remote, stay, and everyone in the room is told. Agents the hub starts don't run project hooks.
 
@@ -140,7 +143,7 @@ One Node process holds all the rules. Agents get in through hub tools, each with
 | [routing](docs/routing.md) | Which agent gets which work |
 | [protocol](docs/protocol.md) | Agent tools, events and tables |
 | [security](docs/security.md) | Threats, rules and limits |
-| [reports](reports/README.md) | What was built, step by step, with real results |
+| [decisions](decisions.md) | Why things are the way they are |
 
 ## Measured
 
@@ -148,7 +151,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 793 of 793 pass |
+| Automated tests, with fake agents | 795 of 795 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

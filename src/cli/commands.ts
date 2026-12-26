@@ -199,9 +199,13 @@ const commands: Record<string, Command> = {
     },
   },
   notes: {
-    usage: `/notes [${noteFiles.join('|')}]`, about: 'Read the shared notes',
+    usage: `/notes [${noteFiles.join('|')}|local|commit]`, about: 'Read the shared notes, or say whether they stay on this PC',
     async run([file = 'decisions'], _rest, { api, state }) {
-      if (!noteFiles.includes(file as NoteFile)) throw new InputError(`Choose one of: ${noteFiles.join(', ')}.`);
+      if (file === 'local' || file === 'commit') {
+        const { stayHere } = await api.setNoteSettings(state.room.id, file === 'local');
+        return { lines: [stayHere ? 'Notes of this project now stay on this PC. Git leaves them out.' : 'Notes of this project are committed with the work.'] };
+      }
+      if (!noteFiles.includes(file as NoteFile)) throw new InputError(`Choose one of: ${noteFiles.join(', ')}, local, commit.`);
       const { notes, problem } = await api.notes(state.room.id, file as NoteFile);
       const lines = notes.flatMap((note) => [`${note.byName}, ${new Date(note.createdAt).toLocaleString()}: ${safeText(note.title)}`, ...safeText(note.text).split('\n').map((line) => `  ${line}`)]);
       return { lines: [...(lines.length ? lines : [`${file}.md is empty.`]), ...(problem ? [problem] : [])] };

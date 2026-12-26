@@ -86,7 +86,7 @@ test('agent token cannot use /api, and the interface token cannot use /mcp', asy
     ['POST', `/api/rooms/${room}/resume`], ['POST', '/api/tasks/x/reopen'],
     ['POST', '/api/tasks/x/assign'], ['POST', '/api/agents/x'], ['POST', '/api/approvals/x'], ['POST', '/api/runs/x/stop'],
     ['POST', '/api/runs/x/input'], ['GET', '/api/runs/x/output'], ['POST', '/api/products/x/confirm'], ['POST', '/api/agents/x/resume'],
-    ...['start', 'close', 'keep', 'merge', 'forget-command'].map((action) => ['POST', `/api/rooms/${room}/${action}`] as const), ['GET', `/ws?room=${room}`],
+    ...['start', 'close', 'keep', 'merge', 'forget-command', 'note-settings'].map((action) => ['POST', `/api/rooms/${room}/${action}`] as const), ['GET', `/ws?room=${room}`],
   ] as const) {
     expect(await api(method, path, undefined, token), path).toMatchObject({ status: 403, body: { error: 'forbidden' } });
   }

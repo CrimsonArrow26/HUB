@@ -4,3 +4,7 @@ dist/
 *.log
 .env*
 .agents/mcp_config.json
+# The maintainer's work log, kept on their PC
+/progress.md
+/reports/
+/docs/plans/

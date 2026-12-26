@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-26 - Notes can stay on this PC, by Git's own exclude file
+Owner's choice: notes are committed by default, with a setting per project to keep them local. It is a line in `.git/info/exclude`, not a field in the database: Git itself then leaves the notes out, for the hub and for the owner's own commits alike. The alternative, `.gitignore`, would add a change to the project that others see. If Git already has notes, the hub refuses, because a setting can't take them out of history.
+
+## 2026-12-26 - The work log leaves the repository
+Owner's choice before going open source: `progress.md`, `reports/` and `docs/plans/` stay on the owner's PC. They help the owner, not contributors. `decisions.md` stays, because it explains the code. Earlier commits still hold the files.
+
 ## 2026-12-26 - MIT licence
 The owner wants the project to be open source. MIT is short, widely known and fits the packages used. Alternatives: Apache-2.0 (adds a patent grant, longer) and GPL-3.0 (changed versions that are shared must stay open). Chosen as the default; the owner can change it before the repository becomes public.
 

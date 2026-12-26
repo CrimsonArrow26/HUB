@@ -8,6 +8,8 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 
 ## Next run: after the next major change
 
+Run on 2026-12-26, after the notes setting: full `npm test` (795 of 795), and the Settings page in Edge at 1280 and 375 pixels.
+
 Run on 2026-12-26, after passing programs on: full `npm test` (793 of 793).
 
 Run on 2026-12-26, after Git changes, leftovers and limits: full `npm test` (792 of 792), and `npm link` into a temporary folder.
