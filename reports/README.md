@@ -4,6 +4,7 @@ One report for each finished piece of work, newest first. `progress.md` is the s
 
 | Report | Covers |
 |---|---|
+| [04](04-files-and-command-rules.md) | File tools and command rules |
 | [03](03-claude-and-codex.md) | Claude and Codex connections |
 | [02](02-hub-server.md) | Hub server, agent tools, planner-first tasks |
 | [01](01-foundation.md) | Platform tests, database, identity, rooms, messages, tasks, process runner, design changes |

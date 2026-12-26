@@ -24,8 +24,8 @@ Rules are in `docs/coordination.md`.
 **Files:** `src/server/{policy,terminal}.ts` and tests
 **Produces:** `classify(command, allowed: string[]): { run: 'now' | 'ask'; argv?: string[]; reason }`; `createTerminal(ctx): { start(run); read(runId, from); write(runId, text); stop(runId) }`
 
-- [ ] `safe list runs now`: each command in the design
-- [ ] `needs approval`: `git diff --output=x`, `git log --ext-diff`, `git -c core.pager=x log`, `npm test & del x`, `npm test\nwhoami`, `npm run test:all`, `npm install`, `NPM TEST -- %PATH%`, an empty command
+- [x] `safe list runs now`: each command in the design
+- [x] `needs approval`: `git diff --output=x`, `git log --ext-diff`, `git -c core.pager=x log`, `npm test & del x`, `npm test\nwhoami`, `npm run test:all`, `npm install`, `NPM TEST -- %PATH%`, an empty command
 - [ ] `always-allowed command matches exactly and only in its project`
 - [ ] `exit code and output are recorded`
 - [ ] `stop ends the whole process tree`

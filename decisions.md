@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Tests run together after major changes
+Owner's choice, to save time. Checks collect in `docs/test-list.md` and similar ones are merged. The build still runs before each commit. The cost is that a fault can reach GitHub before the next full run, so the log says when tests were not run.
+
 ## 2026-12-26 - Packages can be added without asking
 Owner's choice, so work can continue unattended. The recommended option is used, after checking its name, publisher, licence and install scripts. Each one is still recorded here.
 

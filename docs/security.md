@@ -15,7 +15,7 @@ Your files, your logins, and your decision about what runs.
 | An approved command is swapped before it runs | The approval stores the exact text and folder; that stored text is what runs, once |
 | A web page calls the local hub | Bind to 127.0.0.1, check `Host` and `Origin`, require a token on every request |
 | An agent poses as another or as you | Identity comes from the token, never from input; only the UI token can approve, merge or change limits |
-| A repo hook edited by an agent runs on commit | Hub git commands disable hooks |
+| A repo hook edited by an agent runs on commit | Hub git commands disable hooks, including ones named in git settings, and the project's own content filters |
 | A sandboxed Codex shell could still read other files and reach the hub on 127.0.0.1 | Codex's shell is removed, not just sandboxed; it reads files through hub tools limited to the project folder |
 | An agent the hub can't control runs something harmful | Control label on every agent, earned by a check; **Own permissions** agents need your confirmation |
 | A cloned project makes the hub start a program | Agent definitions come only from the hub and your data folder, never from a project |

@@ -1,0 +1,34 @@
+# Test list
+
+Owner's rule from 2026-12-26: don't run the tests after every change. Collect what needs checking here, merge similar checks, and run them all together after a major change.
+
+- **Every commit:** `npm run build` only. The log says "tests not run" when they weren't.
+- **After a major change** (a finished phase, or parts being connected): everything under "Next run", then the full `npm test`. Fix what fails, then run it again.
+- New work still comes with automated tests. One test covers similar cases, usually as a table.
+
+## Next run: when tasks, notes, turns, scheduler and terminal are connected
+
+| Check | Covers |
+|---|---|
+| Full `npm test` on a clean copy | Everything automated, including the renamed text in `tests/files.test.ts` |
+| One task from plan to done with fake agents | Routing, folder turns, commits, notes, usage and wake-ups together |
+| Stop the hub in the middle of that task and restart | Leases, unfinished turns, notes and commits recover |
+| One tampering run: an agent changes `.hub/`, `.git/config` and hooks during its turn | Codex can edit `.hub/`; hub commits must not start planted programs |
+| Commands: one safe, one approved, one denied, one always allowed | Rules, approvals and terminal together |
+
+## Live run: once, with real agents in a sample project
+
+Uses the owner's limits, so each product gets as few turns as possible.
+
+| Check | Covers |
+|---|---|
+| Claude, Codex and Antigravity finish one small task together | Hub tools, access with and without the turn, project rules being read, usage figures |
+| Each product continues its session with a different model | Resume and model choice |
+| OpenCode through ACP with a free model | The general agent connection |
+
+## Before release
+
+| Check | Covers |
+|---|---|
+| Web and terminal interfaces at narrow and wide sizes, then `ux-audit` | Both interfaces |
+| Stop the hub during a turn, a claim and a command | Crash recovery |

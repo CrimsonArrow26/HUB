@@ -25,6 +25,7 @@ Settings: `AGENT_HUB_PORT`, `AGENT_HUB_DATA` (data folder), `AGENT_HUB_CODEX` (p
 - Server TypeScript uses only syntax Node can strip: no enums, namespaces or parameter properties. Import with the `.ts` extension.
 - A state change and its event are written in one transaction.
 - Time comes from an injected `now()` so tests don't sleep.
+- Don't run tests after every change. Add checks to `docs/test-list.md`, merge similar ones, and run them together after a major change. Run only `npm run build` before each commit. This overrides the global rule about running tests before a commit.
 - Automated tests use the fake adapter and temporary folders. They never call a real agent.
 - The owner has approved adding packages without asking, for this project (2026-12-26). Pick the recommended option: official or widely used, maintained, with a permissive licence. Check the exact name, publisher and install scripts first, add it to the list in `docs/design.md`, and record the reason in `decisions.md`.
 

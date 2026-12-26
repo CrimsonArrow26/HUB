@@ -54,10 +54,10 @@ The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapter
 **Files:** `src/server/files.ts`, additions to `mcp.ts`, `tests/files.test.ts`. Needed because Codex can't read files once its shell is removed.
 **Produces:** `createFiles(root: (agentId) => string): { list; read; search }`
 
-- [ ] `path outside the project folder is refused`: `..`, absolute, drive-relative, UNC, and a junction pointing out
-- [ ] `.env and hub config files are refused`
-- [ ] `large and binary files give a clear answer instead of their contents`
-- [ ] `an agent reads only its own room's project`
+- [x] `path outside the project folder is refused`: `..`, absolute, drive-relative, UNC, and a junction pointing out
+- [x] `.env and hub config files are refused`
+- [x] `large and binary files give a clear answer instead of their contents`
+- [x] `an agent reads only its own room's project`
 
 ### Task 2c: shared notes
 **Files:** `src/server/notes.ts`, additions to `mcp.ts` and `http.ts`, `tests/notes.test.ts`

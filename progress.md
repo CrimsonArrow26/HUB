@@ -1,5 +1,13 @@
 # Progress
 
+## 2026-12-26 03:20 - File tools and command rules (Phase 2 task 2b, Phase 3 task 2 first half)
+- **Asked:** build Agent Hub to the approved plan
+- **Changed:** `src/server/{files,policy}.ts` with tests; `.vitest/` is ignored by git. Report: `reports/04-files-and-command-rules.md`
+- **Checked:** build and 572 of 572 tests pass on a clean copy
+- **Rule change:** the owner asked for tests to run together after major changes; `docs/test-list.md` holds the list. A test text was renamed after that run, and the tests were not repeated
+- **Problems:** not connected to the agents' tools yet. A hard link to `.env` under another name can't be detected
+- **Next:** shared notes and usage limits, shared terminal, folder turns
+
 ## 2026-12-26 03:13 - Routing rules (Phase 2, task 1b, first half)
 - **Asked:** stronger models do major work, smaller ones light work, and turns are routed smartly
 - **Changed:** `src/server/router.ts` and its test: who gets a stage, who answers a helper question, who gets the folder turn next, and the effort for a task size
