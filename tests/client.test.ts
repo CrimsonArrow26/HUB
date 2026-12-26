@@ -5,7 +5,8 @@ import { createFeed } from '../src/cli/ui/feed.ts';
 import { createApi, type Product, type TurnOutput } from '../src/client/api.ts';
 import { duration, usageLines } from '../src/client/describe.ts';
 import { connectRoom } from '../src/client/store.ts';
-import { turnLines } from '../src/client/turns.ts';
+import { layOut } from '../src/cli/ui/Rich.ts';
+import { turnBlocks } from '../src/client/turns.ts';
 import { exactText, safeText } from '../src/shared/text.ts';
 import type { HubEvent } from '../src/shared/types.ts';
 import { testServer } from './helpers.ts';
@@ -146,8 +147,9 @@ test('the feed shows each step once and leaves out what the hub tells one agent'
 test('panes show the latest turn, joining pieces of one text', () => {
   const piece = (turnId: number, kind: TurnOutput['kind'], text: string, agentId = 'bo') => ({ agentId, turnId, kind, text }) as unknown as TurnOutput;
   const output = [piece(1, 'text', 'old'), piece(2, 'text', 'Hel'), piece(2, 'text', 'lo'), piece(3, 'text', 'other', 'rae'), piece(2, 'tool', 'read a.txt'), piece(2, 'text', 'Done\x1b[31m')];
-  expect(turnLines(output, 'bo')).toEqual(['Hello', '> read a.txt', 'Done']);
-  expect(turnLines(output, 'nobody')).toEqual([]);
+  const rows = layOut(turnBlocks(output, 'bo'), 40).map((line) => line.map(({ text }) => text).join(''));
+  expect(rows).toEqual(['Hello', '', '> read a.txt', '', 'Done']);
+  expect(turnBlocks(output, 'nobody')).toEqual([]);
 });
 
 test('text that hides or disguises something is shown for what it is', () => {

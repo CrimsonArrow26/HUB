@@ -1,5 +1,6 @@
 import type { Agent, AgentUsage, Task, UsageLimit } from '../shared/types.ts';
 import type { FolderState, Run } from './api.ts';
+import type { Tone } from './rich.ts';
 import type { RoomState } from './store.ts';
 
 /** The words both interfaces use for the same things. */
@@ -23,6 +24,14 @@ export const stages: { title: string; statuses: Task['status'][] }[] = [
 export const runWords: Record<Run['status'], string> = {
   awaiting_approval: 'Waiting for approval', denied: 'Denied', running: 'Running', exited: 'Exited', stopped: 'Stopped', interrupted: 'Interrupted',
 };
+
+export const taskTone = (status: Task['status']): Tone | undefined =>
+  status === 'done' ? 'good' : status === 'blocked' ? 'bad' : ['planning', 'in_progress', 'review', 'testing'].includes(status) ? 'accent' : undefined;
+export const agentTone = (status: Agent['status']): Tone | undefined =>
+  status === 'working' ? 'accent' : status === 'failed' ? 'bad' : status === 'paused' || status === 'away' ? 'wait' : undefined;
+export const limitTone = (percent: number): Tone => (percent >= 100 ? 'bad' : percent >= 80 ? 'wait' : 'accent');
+export const runTone = ({ status, exitCode }: Run): Tone | undefined =>
+  status === 'running' ? 'accent' : status === 'awaiting_approval' ? 'wait' : status === 'exited' ? (exitCode === 0 ? 'good' : 'bad') : undefined;
 
 export function runStatus({ status, exitCode }: Run): string {
   return status === 'exited' && exitCode !== null ? `Exited with code ${exitCode}` : runWords[status];

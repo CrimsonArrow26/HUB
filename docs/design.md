@@ -73,6 +73,8 @@ One Node process. State changes and their event are written in the same transact
 
 **Dashboard:** `/dashboard` or `hub dashboard` draws the room as panels in the terminal, from the same state as the feed. `/app` or `hub app` opens the web interface in an Edge window without tabs; without Edge it opens in the browser.
 
+**Formatted text:** `src/client/rich.ts` turns Markdown into blocks that both interfaces draw (`src/cli/ui/Rich.ts`, `src/web/Rich.tsx`). HTML stays text, pictures aren't loaded, links show their address and can't be clicked, and a table with too many cells is shown as written, so an agent can't hide anything. The hub's own messages, commands waiting for approval and command output are never formatted.
+
 **Typing commands:** in the terminal interface, `/` lists the commands and `@` the agents. The list narrows with each letter, then offers the agents, tasks or choices the command needs. It comes from the commands' own usage texts (`src/cli/suggest.ts`), so a new command appears by itself.
 
 **Shared terminal**

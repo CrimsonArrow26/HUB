@@ -11,6 +11,11 @@
   --on-accent: light-dark(#ffffff, #101113);
   --danger: light-dark(#b42318, #ff8a80);
   --added: light-dark(#0a6b35, #6fd394);
+  --agent-0: light-dark(#1661ca, #6ea3ef);
+  --agent-1: light-dark(#a34c0d, #ef863c);
+  --agent-2: light-dark(#8538dc, #ba8eeb);
+  --agent-3: light-dark(#1d7433, #2eb951);
+  --agent-4: light-dark(#ba217b, #e87fbc);
   --terminal: #101113;
   --terminal-text: #ececef;
   --mono: 'Cascadia Mono', Consolas, monospace;
@@ -33,6 +38,31 @@ pre, code, .path { font-family: var(--mono); font-size: 0.875rem; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .path, .text, .goal { overflow-wrap: anywhere; }
 .text { white-space: pre-wrap; max-width: 75ch; }
+/* What agents write */
+.rich { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.rich p { max-width: 75ch; white-space: pre-wrap; }
+.rich ul, .rich ol { display: grid; gap: 4px; max-width: 75ch; padding-left: 24px; }
+.rich ul { list-style-type: disc; }
+.rich li::marker { color: var(--accent); }
+.rich li > .rich { gap: 4px; }
+.rich h3 { font-size: 1rem; }
+.rich h4 { margin: 0; font-size: 0.875rem; font-weight: 600; }
+.rich blockquote { margin: 0; padding-left: 12px; border-left: 2px solid var(--control-line); color: var(--quiet); }
+.rich hr { width: 100%; margin: 0; border: 0; border-top: 1px solid var(--line); }
+.rich p code, .rich li code, .rich td code { padding: 1px 4px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; }
+.rich .table { justify-self: start; max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
+.rich table { border-collapse: collapse; font-size: 0.875rem; }
+.rich th, .rich td { min-width: 72px; padding: 8px 12px; text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: break-word; }
+.rich th { background: var(--raised); font-weight: 600; }
+.rich td { border-top: 1px solid var(--line); }
+.rich th + th, .rich td + td { border-left: 1px solid var(--line); }
+.tone-quiet { color: var(--quiet); }
+.tone-bad { color: var(--danger); }
+.agent-0 { color: var(--agent-0); }
+.agent-1 { color: var(--agent-1); }
+.agent-2 { color: var(--agent-2); }
+.agent-3 { color: var(--agent-3); }
+.agent-4 { color: var(--agent-4); }
 .prose { max-width: 70ch; }
 .quiet { color: var(--quiet); font-size: 0.875rem; }
 .meta { color: var(--quiet); font-size: 0.75rem; line-height: 1.4; }
@@ -140,7 +170,8 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-size: 0.875re
 .panes.many { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
 .pane { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
 .pane h2 { padding: 8px 12px; border-bottom: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pane pre { height: 160px; padding: 8px 12px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.pane .live { height: 200px; padding: 8px 12px; font-size: 0.875rem; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.pane .live > * { flex-shrink: 0; }
 .dock { position: sticky; bottom: 0; z-index: 5; display: grid; gap: 8px; margin-inline: -24px; padding: 16px 24px; background: var(--canvas); border-top: 1px solid var(--line); }
 .dock.still { position: static; }
 .composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }

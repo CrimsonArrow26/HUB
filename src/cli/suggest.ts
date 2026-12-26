@@ -39,7 +39,7 @@ export function suggest(typed: string, state: RoomState, products: Product[] = [
   const [, bracket, wanted = ''] = [...command.usage.matchAll(/([<[])([^>\]]+)[>\]]/g)][words.length - 1] ?? [];
   if (!bracket) return { ...NONE, usage };
   const start = typed.slice(0, typed.length - word.length);
-  return { ...choose(valuesFor(command.name, wanted, state, products), word, (label) => `${start}${label} `, bracket === '<'), usage };
+  return { ...choose(valuesFor(command.name, wanted, state, products), word, (label) => `${start}${label} `, bracket === '<', wanted === 'id' || wanted === 'task'), usage };
 }
 
 function findCommands(word: string): Option[] {
@@ -57,8 +57,11 @@ const MAX_USAGE = 28;
 
 type Value = { label: string; about: string };
 
-function choose(values: Value[], word: string, textOf: (label: string) => string, isNeeded: boolean): Suggestions {
-  const options = values.filter(({ label }) => label.toLowerCase().startsWith(word.toLowerCase()))
+function choose(values: Value[], word: string, textOf: (label: string) => string, isNeeded: boolean, hasIds = false): Suggestions {
+  const wanted = word.toLowerCase();
+  const byLabel = values.filter(({ label }) => label.toLowerCase().startsWith(wanted));
+  // Nobody knows an id by heart, so a word of the command or task finds it too.
+  const options = (byLabel.length > 0 || !hasIds ? byLabel : values.filter(({ about }) => about.toLowerCase().includes(wanted)))
     .map(({ label, about }) => ({ label, about, text: textOf(label), runs: false }));
   return { options, first: options.length > 0 && (isNeeded || word !== '') ? 0 : -1, usage: null };
 }

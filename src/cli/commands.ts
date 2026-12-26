@@ -1,5 +1,6 @@
 import type { Api, JoinSteps, Product } from '../client/api.ts';
-import { nameOf, isOpenTask, runStatus, shortId, statusWords, taskWords, undecided, usageLines } from '../client/describe.ts';
+import { agentTone, duration, isOpenTask, limitTone, nameOf, runStatus, runTone, shortId, statusWords, taskTone, taskWords, undecided } from '../client/describe.ts';
+import { agentColour, parseRich, say, table, type Block, type Span } from '../client/rich.ts';
 import type { RoomState } from '../client/store.ts';
 import { exactText, safeText } from '../shared/text.ts';
 import { levels, noteFiles, roles, type Agent, type Level, type NoteFile, type Role } from '../shared/types.ts';
@@ -7,6 +8,8 @@ import { levels, noteFiles, roles, type Agent, type Level, type NoteFile, type R
 export type View = { kind: 'feed' } | { kind: 'run'; runId: string } | { kind: 'panes' } | { kind: 'dashboard' };
 export type Result = {
   lines?: string[];
+  /** An answer with a form, such as a table. */
+  blocks?: Block[];
   /** Printed without breaking long lines, so they can be copied. */
   copy?: string;
   view?: View;
@@ -61,12 +64,12 @@ const commands: Record<string, Command> = {
       if (state.agents.length === 0) return { lines: ['No agents yet. Add one with /add <agent>, or connect a session you open with /connect <name>.'] };
       const { products } = await api.products();
       return {
-        lines: state.agents.flatMap((agent) => {
+        blocks: [table(['Agent', 'Status', 'Product', 'Roles', 'Model', 'Control'], state.agents.map((agent) => {
           const label = agent.mode === 'joined' ? LABEL_JOINED : (products.find(({ id }) => id === agent.platform)?.control.labelText ?? 'Not checked');
           const model = [agent.model ?? 'default model', agent.effort && `effort ${agent.effort}`, agent.level].filter(Boolean).join(', ');
           const reason = agent.statusReason ? `: ${safeText(agent.statusReason)}` : '';
-          return [`${agent.name}  ${statusWords[agent.status]}${reason}`, `  ${agent.platform}, ${agent.roles.join('/')}, ${model}. ${label}`];
-        }),
+          return [agentName(state, agent.id), { text: `${statusWords[agent.status]}${reason}`, tone: agentTone(agent.status) }, agent.platform, agent.roles.join(', '), model, label];
+        }))],
       };
     },
   },
@@ -74,15 +77,18 @@ const commands: Record<string, Command> = {
     usage: '/tasks', about: 'List tasks',
     run(_words, _rest, { state }) {
       if (state.tasks.length === 0) return { lines: ['No tasks yet. Start with /goal <text>.'] };
+      const why = state.tasks.flatMap((task) => {
+        const reason = task.blockedReason ?? task.assignReason;
+        return isOpenTask(task) && reason ? [[{ kind: 'text' as const, spans: [{ text: shortId(task.id), bold: true }, { text: `  ${safeText(reason)}` }] }]] : [];
+      });
       return {
-        lines: state.tasks.flatMap((task) => {
-          const who = task.holderId ?? task.assignedTo;
-          const why = task.blockedReason ?? task.assignReason;
-          return [
-            `${shortId(task.id)}  ${taskWords[task.status]}  ${safeText(task.title)}`,
-            ...(isOpenTask(task) ? [`        ${task.size ?? 'size not set'}, ${who ? nameOf(state, who) : 'nobody yet'}${why ? `. ${safeText(why)}` : ''}`] : []),
-          ];
-        }),
+        blocks: [
+          table(['Id', 'Task', 'Stage', 'Agent', 'Size'], state.tasks.map((task) => [
+            shortId(task.id), safeText(task.title), { text: taskWords[task.status], tone: taskTone(task.status) },
+            isOpenTask(task) ? agentName(state, task.holderId ?? task.assignedTo) : '', task.size ?? 'Not set',
+          ])),
+          ...(why.length > 0 ? [{ kind: 'list' as const, start: null, items: why }] : []),
+        ],
       };
     },
   },
@@ -90,7 +96,15 @@ const commands: Record<string, Command> = {
     usage: '/runs', about: 'List commands in the shared terminal',
     run(_words, _rest, { state }) {
       if (state.runs.length === 0) return { lines: ['No commands yet.'] };
-      return { lines: state.runs.slice(0, 20).map((run) => `${shortId(run.id)}  ${runStatus(run)}  ${nameOf(state, run.agentId)}: ${oneLine(run.command)}`) };
+      const isRunning = state.runs.some(({ status }) => status === 'running');
+      return {
+        blocks: [
+          table(['Id', 'Command', 'Status', 'Agent'], state.runs.slice(0, 20).map((run) => [
+            shortId(run.id), { text: oneLine(run.command), code: true }, { text: runStatus(run), tone: runTone(run) }, agentName(state, run.agentId),
+          ])),
+          say(`/run <id> shows the output.${isRunning ? ' /end <id> stops a running command.' : ''}`, { tone: 'quiet' }),
+        ],
+      };
     },
   },
   run: {
@@ -108,8 +122,10 @@ const commands: Record<string, Command> = {
   end: {
     usage: '/end <id>', about: 'Stop a running command',
     async run([id], _rest, { api, state }) {
-      await api.stopRun(find('command', state.runs, id, '/runs').id);
-      return {};
+      if (!state.runs.some(({ status }) => status === 'running')) throw new InputError('No command is running.');
+      const run = find('command', state.runs, id, '/runs');
+      await api.stopRun(run.id);
+      return { lines: [`Stopping ${oneLine(run.command)}.`] };
     },
   },
   deny: {
@@ -162,7 +178,7 @@ const commands: Record<string, Command> = {
       const { id, platform } = agent(state, name);
       if (!model) {
         const known = (await api.products()).products.find((product) => product.id === platform)?.models ?? [];
-        return { lines: known.length ? known.map((entry) => `${entry.id}  ${entry.level}`) : ['The hub knows no model names for this product. Type one as the product writes it.'] };
+        return known.length ? { blocks: [table(['Model', 'Level'], known.map((entry) => [entry.id, entry.level]))] } : { lines: ['The hub knows no model names for this product. Type one as the product writes it.'] };
       }
       await api.changeAgent(id, { model: model === 'default' ? null : model, ...(effort && { effort: effort === 'default' ? null : effort }) });
       return { lines: [`${name} uses ${model === 'default' ? "the product's default model" : model} from its next turn.`] };
@@ -188,14 +204,25 @@ const commands: Record<string, Command> = {
     async run([id], _rest, { api, state }) {
       const { text, cut, commits } = await api.diff(find('task', state.tasks, id, '/tasks').id);
       if (commits.length === 0) return { lines: ['Nothing is saved for this task yet.'] };
-      return { lines: [...safeText(text).split('\n'), ...(cut ? ['The rest is left out, because it is too long.'] : [])] };
+      return { blocks: [{ kind: 'code', language: 'diff', text: safeText(text) }, ...(cut ? [say('The rest is left out, because it is too long.')] : [])] };
     },
   },
   usage: {
     usage: '/usage', about: 'Usage limits of every agent, with reset times',
     run(_words, _rest, { state, now }) {
       if (state.agents.length === 0) return { lines: ['No agents yet.'] };
-      return { lines: state.agents.flatMap(({ id, name }) => [name, ...usageLines(state.usage.find(({ agentId }) => agentId === id), now).map((line) => `  ${safeText(line)}`)]) };
+      const rows = state.agents.flatMap(({ id }) => {
+        const usage = state.usage.find(({ agentId }) => agentId === id);
+        const limits = (usage?.limits ?? []).map(({ label, usedPercent, resetsAt, reportedAt }) => [
+          safeText(label), { text: `${bar(usedPercent)} ${Math.round(usedPercent)}%`, tone: limitTone(usedPercent) },
+          resetsAt === null ? 'Not reported' : resetsAt > now ? `in ${duration(resetsAt - now)}` : 'Due', `${duration(now - reportedAt)} ago`,
+        ]);
+        if (limits.length === 0) limits.push(['Limits', 'Not reported', '', '']);
+        if (usage?.contextUsed != null) limits.push(['Session', `${usage.contextUsed.toLocaleString()} tokens${usage.contextSize ? ` of ${usage.contextSize.toLocaleString()}` : ''}`, '', '']);
+        if (usage?.cost) limits.push(['Cost', safeText(usage.cost), '', '']);
+        return limits.map((cells, index) => [index === 0 ? agentName(state, id) : '', ...cells]);
+      });
+      return { blocks: [table(['Agent', 'Limit', 'Used', 'Resets', 'Reported'], rows)] };
     },
   },
   notes: {
@@ -207,8 +234,12 @@ const commands: Record<string, Command> = {
       }
       if (!noteFiles.includes(file as NoteFile)) throw new InputError(`Choose one of: ${noteFiles.join(', ')}, local, commit.`);
       const { notes, problem } = await api.notes(state.room.id, file as NoteFile);
-      const lines = notes.flatMap((note) => [`${note.byName}, ${new Date(note.createdAt).toLocaleString()}: ${safeText(note.title)}`, ...safeText(note.text).split('\n').map((line) => `  ${line}`)]);
-      return { lines: [...(lines.length ? lines : [`${file}.md is empty.`]), ...(problem ? [problem] : [])] };
+      const blocks = notes.flatMap((note, index): Block[] => [
+        ...(index > 0 ? [{ kind: 'rule' as const }] : []),
+        { kind: 'heading', level: 2, spans: [{ text: safeText(note.title) }] },
+        say(`${note.byName}, ${new Date(note.createdAt).toLocaleString()}`, { tone: 'quiet' }), ...parseRich(note.text),
+      ]);
+      return { blocks: [...(blocks.length > 0 ? blocks : [say(`${file}.md is empty.`)]), ...(problem ? [say(problem, { tone: 'bad' })] : [])] };
     },
   },
   merge: {
@@ -250,7 +281,7 @@ const commands: Record<string, Command> = {
       const { products } = await context.api.products();
       const startable = products.filter((product) => product.isStarted);
       if (!id) {
-        return { lines: ['Agents on this PC:', ...startable.map((product) => `  ${product.id}  ${product.isInstalled ? product.control.labelText : 'Not installed'}`), 'Add one with /add <agent>.'] };
+        return { blocks: [table(['Agent', 'Control'], startable.map((product) => [product.id, product.isInstalled ? product.control.labelText : { text: 'Not installed', tone: 'quiet' }])), say('Add one with /add <agent>.', { tone: 'quiet' })] };
       }
       const product = startable.find((known) => known.id === id.toLowerCase());
       if (!product) throw new InputError(`The hub can't start "${id}". It knows: ${startable.map((known) => known.id).join(', ')}. For a session you open yourself, use /connect <name>.`);
@@ -329,7 +360,12 @@ const commands: Record<string, Command> = {
   },
   help: {
     usage: '/help', about: 'Show this list',
-    run: () => ({ lines: [...Object.values(commands).flatMap(({ usage, about }) => [usage, `    ${about}`]), '@name <text>', '    Message one agent. Other text goes to the whole room and wakes nobody'] }),
+    run: () => ({
+      blocks: [table(['Command', 'What it does'], [
+        ...Object.values(commands).map(({ usage, about }) => [{ text: usage, code: true }, about]),
+        [{ text: '@name <text>', code: true }, 'Message one agent. Other text goes to the whole room and wakes nobody'],
+      ])],
+    }),
   },
   quit: { usage: '/quit', about: 'Close this window. Agents go on working', run: () => ({ quit: true }) },
 };
@@ -412,6 +448,15 @@ function agentSettings(product: Product, settings: string[], state: RoomState) {
 function titleOf(text: string): string {
   const line = text.split('\n')[0]!.trim();
   return line.length > 80 ? `${line.slice(0, 77).trimEnd()}...` : line;
+}
+
+/** An agent's name in its colour. */
+const agentName = (state: RoomState, id: string | null): Span => ({ text: id ? nameOf(state, id) : 'Nobody yet', bold: id !== null, agent: agentColour(state.agents, id) });
+
+/** Ten steps, always next to the number. */
+function bar(percent: number): string {
+  const full = Math.round(Math.max(0, Math.min(100, percent)) / 10);
+  return '█'.repeat(full) + '░'.repeat(10 - full);
 }
 
 const oneLine = (command: string) => exactText(command).replaceAll('\n', ' \\n ');

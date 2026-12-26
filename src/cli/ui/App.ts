@@ -7,11 +7,13 @@ import { InputError, runInput, type Result, type View } from '../commands.ts';
 import { suggest } from '../suggest.ts';
 import { Approval, approvalParts, Question, type Answer } from './Approval.ts';
 import { Dashboard, type Detail } from './Dashboard.ts';
-import { createFeed, localItem, timeOf, type FeedItem } from './feed.ts';
-import { turnLines } from '../../client/turns.ts';
+import { createFeed, localItem, localText, timeOf, type FeedItem } from './feed.ts';
+import { agentColour, say } from '../../client/rich.ts';
+import { turnBlocks } from '../../client/turns.ts';
 import { h } from './h.ts';
 import { Input } from './Input.ts';
 import { Panes } from './Panes.ts';
+import { layOut, Lines, type Line } from './Rich.ts';
 import { RunView } from './RunView.ts';
 import { StatusLine } from './StatusLine.ts';
 
@@ -22,7 +24,7 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
   const { write } = useStdout();
   const { columns, rows } = useWindowSize();
   const [state, setState] = useState<RoomState | null>(client.state());
-  const [items, setItems] = useState<FeedItem[]>(() => welcome.map(localItem));
+  const [items, setItems] = useState<FeedItem[]>(() => welcome.map((text) => localText(text)));
   const [value, setValue] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   /** Where Esc leads back to. */
@@ -76,10 +78,10 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
     if (next.kind === 'feed' || next.kind === 'dashboard') setHome(next);
   }
 
-  function show({ lines, copy, view: next, quit, ask: question }: Result, title = ''): void {
-    if (lines?.length) print(localItem(lines.join('\n')));
+  function show({ lines, blocks = lines?.length ? [say(lines.join('\n'))] : [], copy, view: next, quit, ask: question }: Result, title = ''): void {
+    if (blocks.length > 0) print(localItem(blocks));
     // The panels would cover most of a long answer above them.
-    if (view.kind === 'dashboard' && !next && lines?.length) setDetail({ kind: 'text', title, text: lines.join('\n') });
+    if (view.kind === 'dashboard' && !next && blocks.length > 0) setDetail({ kind: 'text', title, blocks });
     if (copy) write(`\n${copy}\n\n`);
     if (next) goTo(next.kind === 'dashboard' && view.kind === 'dashboard' ? { kind: 'feed' } : next);
     if (question) setAsk(question);
@@ -94,7 +96,7 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
     try {
       const result = await runInput(text, { api, state, now: Date.now(), openLink });
       setValue((now) => (now === text ? '' : now));
-      if (text.startsWith('/') && (result.lines || result.copy)) print(localItem(`> ${text}`));
+      if (text.startsWith('/') && (result.lines || result.blocks || result.copy)) print(localText(`> ${text}`, 'accent'));
       show(result, text);
     } catch (error) {
       // The text stays, so it can be corrected.
@@ -129,7 +131,7 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
   const taken = listed > 0 ? Math.min(listRows, listed) + 2 : 0;
   const bigRows = Math.max(6, rows - (approval ? 18 : 9) - taken);
   const paneRows = view.kind === 'panes' ? bigRows : Math.max(5, Math.min(10, Math.floor((rows - taken) / 3)));
-  const alone = working.length === 1 && state ? turnLines(state.output, working[0]!.id).slice(-3) : [];
+  const alone = working.length === 1 && state ? layOut(turnBlocks(state.output, working[0]!.id), width - 2).slice(-3) : [];
 
   return h(Box, { flexDirection: 'column', width },
     h(Static as typeof Static<FeedItem>, { items, children: (item: FeedItem) => h(FeedLine, { key: item.key, item, columns: width }) }),
@@ -143,7 +145,9 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
       ? h(Panes, { state, agents: working, columns: width, rows: paneRows, canSwitch: value === '' }) : null,
     view.kind === 'panes' && working.length === 0 ? h(Text, { dimColor: true }, 'No agent is working. Esc Back') : null,
     !run && view.kind === 'feed' && alone.length > 0
-      ? h(Box, { flexDirection: 'column' }, ...alone.map((line, index) => h(Text, { key: index, dimColor: true, wrap: 'truncate' }, `${working[0]!.name}: ${line}`))) : null,
+      ? h(Box, { flexDirection: 'column' },
+        h(Lines, { lines: [[{ text: `${working[0]!.name} is writing`, bold: true, agent: agentColour(state!.agents, working[0]!.id) }]] }),
+        h(Box, { marginLeft: 2 }, h(Lines, { lines: alone, isQuiet: true }))) : null,
     state && approval && !ask
       ? h(Approval, { request: approval, name: nameOf(state, approval.agentId), more: waitingCount(state) - 1, hasText: value !== '', columns: width, rows, onAnswer: answer }) : null,
     ask ? h(Question, {
@@ -169,9 +173,18 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
   );
 }
 
+/** The time and the mark before each entry. */
+const MARGIN = 8;
+
 function FeedLine({ item, columns }: { item: FeedItem; columns: number }) {
-  if (item.at === null) return h(Box, { width: columns, marginBottom: 1 }, h(Text, null, item.text));
-  return h(Box, { width: columns },
-    h(Box, { width: 6, flexShrink: 0 }, h(Text, { dimColor: true }, timeOf(item))),
-    h(Box, { flexGrow: 1 }, h(Text, { dimColor: item.quiet }, h(Text, { bold: true }, item.who), `  ${item.text}`)));
+  const { blocks = [say(item.text)], who, agent, tone } = item;
+  if (item.at === null) return h(Box, { width: columns, marginBottom: 1 }, h(Lines, { lines: layOut(blocks, columns) }));
+  const width = columns - MARGIN;
+  const name = { text: who, bold: true, agent };
+  const [first] = blocks;
+  const isShort = blocks.length === 1 && first!.kind === 'text';
+  const lines: Line[] = isShort ? layOut([{ kind: 'text', spans: [name, { text: '  ' }, ...first!.spans] }], width) : [[name], ...layOut(blocks, width)];
+  return h(Box, { width: columns, marginBottom: isShort ? 0 : 1 },
+    h(Box, { width: MARGIN, flexShrink: 0 }, h(Lines, { lines: [[{ text: `${timeOf(item)} `, tone: 'quiet' }, { text: tone ? '●' : ' ', tone }]] })),
+    h(Lines, { lines, isQuiet: item.quiet }));
 }

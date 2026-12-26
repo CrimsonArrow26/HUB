@@ -1,15 +1,17 @@
 import { Box, Text } from 'ink';
-import { folderText, fullest, statusWords, waitingCount } from '../../client/describe.ts';
+import { agentTone, folderText, fullest, statusWords, waitingCount } from '../../client/describe.ts';
 import type { RoomState } from '../../client/store.ts';
 import { safeText } from '../../shared/text.ts';
+import { agentColour } from '../../client/rich.ts';
 import { h } from './h.ts';
-
-const colours: Partial<Record<string, string>> = { working: 'cyan', paused: 'yellow', away: 'yellow', failed: 'red' };
+import { colourOf } from './Rich.ts';
 
 export function StatusLine({ state, columns }: { state: RoomState; columns: number }) {
   const { room, agents, connection } = state;
+  const running = state.runs.filter(({ status }) => status === 'running').length;
   const parts = [
     folderText(state, state.folder),
+    ...(running ? [`${running} ${running === 1 ? 'command' : 'commands'} running, /end stops one`] : []),
     ...(waitingCount(state) ? [`${waitingCount(state)} waiting for approval`] : []),
     ...(connection === 'live' ? [] : [connection === 'lost' ? 'Connection lost. Trying again' : 'Connecting']),
   ];
@@ -21,8 +23,8 @@ export function StatusLine({ state, columns }: { state: RoomState; columns: numb
           const limit = fullest(state.usage.find(({ agentId }) => agentId === agent.id));
           const used = agent.limitedUntil !== null ? ' limit reached' : limit ? ` ${Math.round(limit.usedPercent)}%` : '';
           return [
-            index > 0 ? '   ' : '', h(Text, { key: agent.id, bold: true }, agent.name),
-            h(Text, { key: `${agent.id}-status`, color: colours[agent.status] }, ` ${statusWords[agent.status].toLowerCase()}`),
+            index > 0 ? '   ' : '', h(Text, { key: agent.id, bold: true, color: colourOf({ agent: agentColour(agents, agent.id) }) }, agent.name),
+            h(Text, { key: `${agent.id}-status`, color: colourOf({ tone: agentTone(agent.status) }) }, ` ${statusWords[agent.status].toLowerCase()}`),
             h(Text, { key: `${agent.id}-used`, dimColor: true }, used),
           ];
         })),

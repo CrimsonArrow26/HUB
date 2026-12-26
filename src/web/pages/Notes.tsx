@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { noteFiles, type NoteFile } from '../../shared/types.ts';
 import type { RoomProps } from '../App.tsx';
+import { Rich } from '../Rich.tsx';
 import { Empty, Loading, PageHead, Problem, useLoad } from '../ui.tsx';
 
 const about: Record<NoteFile, string> = {
@@ -33,7 +34,7 @@ export function Notes({ api, state, client, rest }: RoomProps) {
           {value.notes.toReversed().map((note) => (
             <li key={note.id}>
               <header><strong>{note.title}</strong><span className="quiet"> {note.byName}{note.byRoles.length > 0 && ` (${note.byRoles.join(', ')})`}</span><time className="meta">{new Date(note.createdAt).toLocaleString()}</time></header>
-              <p className="text">{note.text}</p>
+              <Rich text={note.text} />
             </li>
           ))}
         </ol>

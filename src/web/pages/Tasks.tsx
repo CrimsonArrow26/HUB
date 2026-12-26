@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { isOpenTask, nameOf, stages, taskWords } from '../../client/describe.ts';
 import { sizes, type Task } from '../../shared/types.ts';
 import type { RoomProps } from '../App.tsx';
+import { Rich } from '../Rich.tsx';
 import { Button, Confirm, Loading, Overlay, PageHead, Problem, useAction, useLoad } from '../ui.tsx';
 
 export function Tasks({ api, state, rest }: RoomProps) {
@@ -91,7 +92,7 @@ function TaskPanel({ api, state, task, onClose }: Pick<RoomProps, 'api' | 'state
       {task.status === 'blocked' && <Button kind="primary" isBusy={isBusy} onClick={() => void run(() => api.reopen(task.id))}>Reopen task</Button>}
       <Problem text={problem} />
       {([['Detail', task.detail], ['Plan', task.plan], ['Summary', task.summary], ['Notes from the check', task.notes]] as const).map(([title, text]) => text && (
-        <section key={title}><h3>{title}</h3><p className="text">{text}</p></section>
+        <section key={title}><h3>{title}</h3><Rich text={text} /></section>
       ))}
       <Button aria-expanded={isDiffOpen} onClick={() => setDiffOpen(!isDiffOpen)}>{isDiffOpen ? 'Hide changes' : 'Show changes'}</Button>
       {isDiffOpen && <Diff api={api} task={task} />}

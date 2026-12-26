@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Box, Text, useInput } from 'ink';
-import { fullest, isOpenTask, nameOf, runStatus, stages, statusWords, taskWords, usageLines } from '../../client/describe.ts';
+import { agentTone, fullest, isOpenTask, limitTone, nameOf, runStatus, runTone, shortId, stages, statusWords, taskTone, taskWords, usageLines } from '../../client/describe.ts';
 import type { RoomState } from '../../client/store.ts';
-import { turnLines } from '../../client/turns.ts';
+import { turnBlocks } from '../../client/turns.ts';
+import { agentColour, flatText, parseRich, say, type Block } from '../../client/rich.ts';
 import { exactText, safeText } from '../../shared/text.ts';
 import type { Task } from '../../shared/types.ts';
 import { timeOf, type FeedItem } from './feed.ts';
 import { h } from './h.ts';
+import { colourOf, layOut, Lines } from './Rich.ts';
 
 /** With less room than this, one panel is shown at a time. */
 const WIDE = { columns: 96, rows: 17 };
@@ -15,8 +17,8 @@ const EMPTY_STAGE = 13;
 const ACCENT = 'cyan';
 const panels = ['Tasks', 'Agents', 'Commands', 'Activity'] as const;
 type Panel = (typeof panels)[number];
-/** What is open instead of the panels. `text` is the answer to a typed command. */
-export type Detail = { kind: 'task' | 'agent'; id: string } | { kind: 'text'; title: string; text: string };
+/** What is open instead of the panels. `blocks` is the answer to a typed command. */
+export type Detail = { kind: 'task' | 'agent'; id: string } | { kind: 'text'; title: string; blocks: Block[] };
 
 type Props = {
   state: RoomState; items: FeedItem[]; columns: number; rows: number; now: number;
@@ -42,7 +44,7 @@ export function Dashboard({ state, items, columns, rows, now, isActive, detail, 
   const chosenIn = (which: Panel) => (panel === which && !detail ? ids[which][at(which)] : undefined);
 
   const inside = Math.max(1, rows - 4);
-  const lines = detail ? fold(detailLines(detail, state, now), columns - 4) : [];
+  const lines = detail ? layOut(detailBlocks(detail, state, now), columns - 4) : [];
   const last = Math.max(0, lines.length - inside);
   const top = Math.min(up, last);
 
@@ -83,7 +85,7 @@ export function Dashboard({ state, items, columns, rows, now, isActive, detail, 
     const place = last > 0 ? `   ${top + 1}-${Math.min(lines.length, top + inside)} of ${lines.length}   Up/Down Scroll` : '';
     return h(Box, { flexDirection: 'column', width: columns, height: rows, overflow: 'hidden' },
       h(Frame, { title: detailTitle(detail, state), width: columns, height: rows - 1, isChosen: true },
-        ...lines.slice(top, top + inside).map((line, index) => h(Text, { key: index, wrap: 'truncate' }, line || ' '))),
+        h(Lines, { lines: lines.slice(top, top + inside) })),
       hint(`Esc Back${place}`));
   }
 
@@ -109,14 +111,16 @@ export function Dashboard({ state, items, columns, rows, now, isActive, detail, 
   const taskList = (width: number, height: number) => h(Frame, { key: 'Tasks', title: `Tasks ${tasks.length}`, width, height, isChosen: true },
     tasks.length === 0 ? hint('No tasks. /goal <text> adds the first') : null,
     ...around(tasks, at('Tasks'), height - 3).map((task) => h(Row, { key: task.id, isChosen: task.id === chosenIn('Tasks') },
-      `${taskWords[task.status].padEnd(15)}${oneLine(task.title)}`)));
+      h(Text, { color: colourOf({ tone: taskTone(task.status) }) }, taskWords[task.status].padEnd(15)), oneLine(task.title))));
   const agentList = (width: number, height: number) => h(Frame, { key: 'Agents', title: `Agents ${agents.length}`, width, height, isChosen: panel === 'Agents' },
     agents.length === 0 ? hint('No agents. /add <agent> adds one') : null,
     ...around(agents, at('Agents'), Math.floor((height - 3) / 2)).map((agent) => {
       const limit = fullest(state.usage.find(({ agentId }) => agentId === agent.id));
       const holds = state.folder.holder?.agentId === agent.id ? ', has the folder' : '';
       return h(Box, { key: agent.id, flexDirection: 'column', height: 2, flexShrink: 0 },
-        h(Row, { isChosen: agent.id === chosenIn('Agents') }, `${agent.name}  ${statusWords[agent.status]}${holds}`),
+        h(Row, { isChosen: agent.id === chosenIn('Agents') },
+          h(Text, { bold: true, color: colourOf({ agent: agentColour(state.agents, agent.id) }) }, agent.name),
+          h(Text, { color: colourOf({ tone: agentTone(agent.status) }) }, `  ${statusWords[agent.status]}`), holds),
         h(Box, { height: 1 }, h(Text, null, '  '),
           limit ? h(Bar, { percent: limit.usedPercent, width: Math.max(4, Math.min(12, width - 26)), isLimit: true }) : null,
           h(Text, { dimColor: true, wrap: 'truncate' }, limit ? ` ${Math.round(limit.usedPercent)}% of ${oneLine(limit.label)}` : 'Limits not reported')));
@@ -125,10 +129,10 @@ export function Dashboard({ state, items, columns, rows, now, isActive, detail, 
     runs.length === 0 ? hint('No commands yet') : null,
     ...around(runs, at('Commands'), Math.floor((height - 3) / 2)).map((run) => h(Box, { key: run.id, flexDirection: 'column', height: 2, flexShrink: 0 },
       h(Row, { isChosen: run.id === chosenIn('Commands') }, exactText(run.command).replaceAll('\n', ' ')),
-      h(Text, { dimColor: true, wrap: 'truncate' }, `  ${runStatus(run)}, ${nameOf(state, run.agentId)}`))));
+      h(Text, { wrap: 'truncate' }, `  ${shortId(run.id)}  `, h(Text, { color: colourOf({ tone: runTone(run) }) }, runStatus(run)), h(Text, { dimColor: true }, `, ${nameOf(state, run.agentId)}`)))));
   const activity = (width: number, height: number) => h(Frame, { key: 'Activity', title: 'Activity', width, height, isChosen: panel === 'Activity' },
     ...items.filter((item) => item.at !== null).slice(-Math.max(1, height - 3)).map((item) =>
-      h(Text, { key: item.key, wrap: 'truncate', dimColor: item.quiet }, `${timeOf(item)} ${item.who}: ${oneLine(item.text)}`)));
+      h(Text, { key: item.key, wrap: 'truncate', dimColor: item.quiet }, `${timeOf(item)} `, h(Text, { bold: item.agent !== undefined, color: colourOf(item) }, item.who), `: ${item.blocks ? flatText(item.blocks) : oneLine(item.text)}`)));
 
   const keys = hint('Left/Right Panel   Up/Down Choose   Enter Open   Esc Close dashboard   Type / for commands');
   if (columns >= WIDE.columns && rows >= WIDE.rows) {
@@ -158,7 +162,7 @@ function Row({ isChosen, children }: { isChosen: boolean; children?: React.React
 /** Always next to its number, so the colour and length only repeat it. */
 function Bar({ percent, width, isLimit = false }: { percent: number; width: number; isLimit?: boolean }) {
   const full = Math.round((Math.max(0, Math.min(100, percent)) / 100) * width);
-  return h(Text, { color: isLimit && percent >= 100 ? 'red' : isLimit && percent >= 80 ? 'yellow' : ACCENT }, '█'.repeat(full), h(Text, { color: 'gray' }, '░'.repeat(width - full)));
+  return h(Text, { color: isLimit ? colourOf({ tone: limitTone(percent) }) : ACCENT }, '█'.repeat(full), h(Text, { color: 'gray' }, '░'.repeat(width - full)));
 }
 
 function detailTitle(detail: Detail, state: RoomState): string {
@@ -167,24 +171,31 @@ function detailTitle(detail: Detail, state: RoomState): string {
   return oneLine(state.tasks.find(({ id }) => id === detail.id)?.title ?? 'This task is gone');
 }
 
-function detailLines(detail: Detail, state: RoomState, now: number): string {
-  if (detail.kind === 'text') return detail.text;
+function detailBlocks(detail: Detail, state: RoomState, now: number): Block[] {
+  if (detail.kind === 'text') return detail.blocks;
+  const heading = (text: string): Block => ({ kind: 'heading', level: 2, spans: [{ text }] });
   if (detail.kind === 'agent') {
     const agent = state.agents.find(({ id }) => id === detail.id);
-    if (!agent) return '';
-    const output = turnLines(state.output, agent.id);
+    if (!agent) return [];
+    const output = turnBlocks(state.output, agent.id);
     return [
-      `${statusWords[agent.status]}${agent.statusReason ? `: ${safeText(agent.statusReason)}` : ''}`, `${agent.platform}, ${agent.roles.join(', ')}, ${agent.model ?? 'default model'}, ${agent.level}`,
-      ...usageLines(state.usage.find(({ agentId }) => agentId === agent.id), now).map(safeText), '', 'Latest output', ...(output.length > 0 ? output.slice(-200) : ['Nothing yet']),
-    ].join('\n');
+      { kind: 'text', spans: [
+        { text: statusWords[agent.status], tone: agentTone(agent.status) },
+        { text: `${agent.statusReason ? `: ${safeText(agent.statusReason)}` : ''}\n${agent.platform}, ${agent.roles.join(', ')}, ${agent.model ?? 'default model'}, ${agent.level}\n${usageLines(state.usage.find(({ agentId }) => agentId === agent.id), now).map(safeText).join('\n')}` },
+      ] },
+      heading('Latest output'), ...(output.length > 0 ? output : [say('Nothing yet')]),
+    ];
   }
   const task = state.tasks.find(({ id }) => id === detail.id);
-  if (!task) return '';
+  if (!task) return [];
   const who = task.holderId ?? task.assignedTo;
   return [
-    `${taskWords[task.status]}${isOpenTask(task) ? `, ${who ? nameOf(state, who) : 'nobody yet'}` : ''}`, `Size: ${task.size ?? 'not set'}. Sent back: ${task.sendBacks}`,
-    ...(task.assignReason ? [safeText(task.assignReason)] : []), '', safeText(task.detail), '', 'Plan', task.plan ? safeText(task.plan) : 'No plan yet',
-  ].join('\n');
+    { kind: 'text', spans: [
+      { text: taskWords[task.status], tone: taskTone(task.status) },
+      { text: `${isOpenTask(task) ? `, ${who ? nameOf(state, who) : 'nobody yet'}` : ''}\nSize: ${task.size ?? 'not set'}. Sent back: ${task.sendBacks}${task.assignReason ? `\n${safeText(task.assignReason)}` : ''}` },
+    ] },
+    ...parseRich(task.detail), heading('Plan'), ...(task.plan ? parseRich(task.plan) : [say('No plan yet')]),
+  ];
 }
 
 const oneLine = (text: string) => safeText(text).replace(/\s*\n\s*/g, ' ');
@@ -194,20 +205,4 @@ function around<T>(list: T[], chosen: number, count: number): T[] {
   const fit = Math.max(1, count);
   const start = Math.max(0, Math.min(chosen - Math.floor(fit / 2), list.length - fit));
   return list.slice(start, start + fit);
-}
-
-/** Breaks long lines, at a space if there is one near the end. */
-function fold(text: string, width: number): string[] {
-  const fit = Math.max(10, width);
-  return text.split('\n').flatMap((line) => {
-    const parts: string[] = [];
-    let rest = [...line];
-    while (rest.length > fit) {
-      const space = rest.lastIndexOf(' ', fit);
-      const cut = space > fit / 2 ? space : fit;
-      parts.push(rest.slice(0, cut).join(''));
-      rest = rest.slice(space === cut ? cut + 1 : cut);
-    }
-    return [...parts, rest.join('')];
-  });
 }

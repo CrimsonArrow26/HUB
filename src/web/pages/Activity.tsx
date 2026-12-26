@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { clock, nameOf, statusWords, waitingCount } from '../../client/describe.ts';
-import { turnLines } from '../../client/turns.ts';
+import { agentColour } from '../../client/rich.ts';
+import { turnBlocks } from '../../client/turns.ts';
 import type { RoomProps } from '../App.tsx';
 import { Button, Empty, PageHead, Problem, useAction, useDraft } from '../ui.tsx';
+import { Blocks, Rich } from '../Rich.tsx';
 import { Approvals } from './Approvals.tsx';
 
 export function Activity({ api, state }: RoomProps) {
@@ -33,11 +35,11 @@ export function Activity({ api, state }: RoomProps) {
         <section className={`panes ${working.length > 1 ? 'many' : ''}`} aria-label="Working now">
           {working.map((agent) => {
             const task = state.tasks.find(({ holderId }) => holderId === agent.id);
-            const lines = turnLines(state.output, agent.id).slice(-12);
+            const blocks = turnBlocks(state.output, agent.id);
             return (
               <article key={agent.id} className="pane">
-                <h2>{agent.name} <span className="quiet">{task ? task.title : 'Working'}</span></h2>
-                <pre>{lines.length ? lines.join('\n') : 'Nothing written yet.'}</pre>
+                <h2><span className={`agent-${agentColour(agents, agent.id)}`}>{agent.name}</span> <span className="quiet">{task ? task.title : 'Working'}</span></h2>
+                <div className="live">{blocks.length ? <Blocks blocks={blocks.slice(-12)} /> : <p className="quiet">Nothing written yet.</p>}</div>
               </article>
             );
           })}
@@ -57,11 +59,11 @@ export function Activity({ api, state }: RoomProps) {
         {shown.map((message) => (
           <li key={message.id} className={message.from === 'hub' ? 'quiet' : ''}>
             <header>
-              <strong>{nameOf(state, message.from)}</strong>
+              <strong className={`agent-${agentColour(agents, message.from)}`}>{nameOf(state, message.from)}</strong>
               {message.from !== 'hub' && message.to !== 'all' && <span className="quiet"> to {nameOf(state, message.to)}</span>}
               <time className="meta" dateTime={new Date(message.createdAt).toISOString()}>{clock(message.createdAt)}</time>
             </header>
-            <p className="text">{message.text}</p>
+            {message.from === 'hub' ? <p className="text">{message.text}</p> : <Rich text={message.text} />}
           </li>
         ))}
       </ol>

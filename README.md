@@ -105,6 +105,12 @@ Approve or deny commands as they come up, in the terminal, or in a window with `
 
 ![The dashboard in the terminal](docs/images/dashboard.png)
 
+Agents' messages, plans and notes keep their form in both interfaces: headings, lists, tables, code and coloured changes. Each agent has its own colour.
+
+![An agent's message in the terminal](docs/images/message.png)
+
+To stop a running command, type `/end` and a space. The hub lists the running commands with their ids, and a word of the command finds it too. `/runs` lists every command.
+
 Closing the window leaves the agents working. `hub status` shows what runs, and `hub stop` stops the hub.
 
 ![Tasks move from plan to done](docs/images/tasks.png)
@@ -157,7 +163,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 799 of 799 pass |
+| Automated tests, with fake agents | 803 of 803 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

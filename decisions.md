@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Agents' text is shown formatted, with a colour per agent
+The owner wants tables, lists and colours in the session, as other coding agents show them. `marked` only reads the Markdown and the hub draws the result itself, so no HTML from an agent reaches the page. A parser of our own would get tables and nested lists wrong. `string-width` measures wide characters; ink uses it already. This adds five agent colours to the one accent of the UX profile, for names only, with a contrast of at least 4.5 to 1.
+
 ## 2026-12-26 - The app window is the web interface in Edge
 The owner asked for a graphical interface next to the terminal. Edge comes with Windows and can show a page in a window of its own, so this needs no package and no second interface. Electron or Tauri would add a large dependency or a build step for the same page. The dashboard in the terminal is drawn with ink, which the feed already uses.
 

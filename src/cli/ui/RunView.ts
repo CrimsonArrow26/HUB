@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Box, Text, useInput } from 'ink';
 import type { Api, Run } from '../../client/api.ts';
-import { runStatus, shortId } from '../../client/describe.ts';
+import { runStatus, runTone, shortId } from '../../client/describe.ts';
 import { exactText, safeText } from '../../shared/text.ts';
 import { h } from './h.ts';
+import { colourOf } from './Rich.ts';
 
 const KEEP = 200_000;
 type Props = { api: Api; run: Run; name: string; columns: number; rows: number; isActive: boolean; onBack(): void };
@@ -41,7 +42,8 @@ export function RunView({ api, run, name, columns, rows, isActive, onBack }: Pro
   const start = Math.max(0, last - up);
   return h(Box, { flexDirection: 'column', width: columns, height: rows },
     h(Text, { bold: true, wrap: 'truncate' }, `${shortId(run.id)}  ${name}: ${exactText(run.command).replaceAll('\n', ' \\n ')}`),
-    h(Text, { dimColor: true, wrap: 'truncate' }, problem ?? `${runStatus(run)}. Esc Back   PgUp/PgDn Scroll   /type ${shortId(run.id)} <text>`),
+    h(Text, { wrap: 'truncate' }, h(Text, { color: colourOf({ tone: problem ? 'bad' : runTone(run) }) }, problem ?? runStatus(run)),
+      h(Text, { dimColor: true }, `   Esc Back   PgUp/PgDn Scroll${run.status === 'running' ? `   /end ${shortId(run.id)} Stop   /type ${shortId(run.id)} <text>` : ''}`)),
     h(Box, { flexDirection: 'column', height, overflow: 'hidden' },
       ...lines.slice(start, start + height).map((line, index) => h(Text, { key: index, wrap: 'truncate' }, line || ' '))),
   );

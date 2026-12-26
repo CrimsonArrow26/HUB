@@ -4,7 +4,9 @@ import type { Agent } from '../../shared/types.ts';
 import { safeText } from '../../shared/text.ts';
 import type { RoomState } from '../../client/store.ts';
 import { h } from './h.ts';
-import { turnLines } from '../../client/turns.ts';
+import { agentColour } from '../../client/rich.ts';
+import { turnBlocks } from '../../client/turns.ts';
+import { layOut, Lines } from './Rich.ts';
 
 /** Narrower than this, text is hard to read. */
 export const MIN_PANE = 40;
@@ -26,9 +28,9 @@ export function Panes({ state, agents, columns, rows, canSwitch }: Props) {
       const task = state.tasks.find(({ holderId }) => holderId === agent.id);
       const height = Math.max(1, rows - 3);
       return h(Box, { key: agent.id, flexDirection: 'column', width, height: rows, borderStyle: 'single', borderColor: 'gray', paddingX: 1, overflow: 'hidden' },
-        h(Text, { bold: true, wrap: 'truncate' }, `${agent.name}${task ? `  ${safeText(task.title)}` : ''}`),
+        h(Text, { wrap: 'truncate' }, h(Lines, { lines: [[{ text: agent.name, bold: true, agent: agentColour(state.agents, agent.id) }, { text: task ? `  ${safeText(task.title)}` : '' }]] })),
         h(Box, { flexDirection: 'column', height, overflow: 'hidden', justifyContent: 'flex-end' },
-          ...turnLines(state.output, agent.id).slice(-height).map((line, index) => h(Text, { key: index, wrap: 'truncate' }, line || ' '))));
+          h(Lines, { lines: layOut(turnBlocks(state.output, agent.id), width - 4).slice(-height) })));
     })),
     isSwitching ? h(Text, { dimColor: true, wrap: 'truncate' }, `${start + 1}-${Math.min(agents.length, start + fit)} of ${agents.length} working. Tab Next`) : null,
   );
