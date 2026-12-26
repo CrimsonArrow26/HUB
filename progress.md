@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 05:39 - Folder turns and commits (Phase 3 task 1)
+- **Asked:** one shared folder where only one agent has its turn, instead of a copy per agent
+- **Changed:** `src/server/{folder,git}.ts`, `tests/folder.test.ts`, docs. Report: `reports/08-folder-turns.md`
+- **Checked:** build passes; 10 of 15 tests passed at first, 15 of 15 after correcting the test file. Full tests not run
+- **Problems:** nothing uses turns yet; Git settings changed during a turn are always put back, also useful ones
+- **Next:** connect turns to the scheduler, submitting work and command approvals
+
 ## 2026-12-26 05:38 - Antigravity connection (Phase 4 task 3)
 - **Asked:** agents from different products working together
 - **Changed:** `src/server/adapters/antigravity.ts`, its tests and recordings; corrected `docs/protocol.md`, `design.md` and `coordination.md`. Report: `reports/07-antigravity.md`

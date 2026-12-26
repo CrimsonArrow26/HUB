@@ -6,19 +6,19 @@ Rules are in `docs/coordination.md`.
 **Files:** `src/server/{git,folder}.ts`, `tests/folder.test.ts` (real temporary repos)
 **Produces:** `createFolder(ctx): { open(roomId); take(agentId, taskId): { turn } | { waitingFor }; end(turn, summary): { commit? }; holder(roomId); diff(taskId); merge(roomId): { ok, reason? } }`
 
-- [ ] `two agents taking the turn: exactly one gets it, the other is queued`
-- [ ] `older turn number cannot commit`
-- [ ] `turn.json matches the database, and editing it changes nothing`
-- [ ] `reader never sees a half-written turn.json`
-- [ ] `each commit names its agent as author`
-- [ ] `expired turn stops the agent, then saves its unfinished work`
-- [ ] `change made between turns pauses the room and is not committed`
-- [ ] `room will not start in a dirty checkout, and touches nothing`
-- [ ] `second active room in the same folder is refused`
-- [ ] `path with spaces works` and `repo with no commits gives a clear message`
-- [ ] `.env is never committed`, also when nested or force-added by the agent
-- [ ] `repo hook does not run on a hub commit`
-- [ ] `merge conflict leaves the checkout unchanged`
+- [x] `two agents taking the turn: exactly one gets it, the other is queued`
+- [x] `older turn number cannot commit`
+- [x] `turn.json matches the database, and editing it changes nothing`
+- [x] `reader never sees a half-written turn.json`
+- [x] `each commit names its agent as author`
+- [x] `expired turn stops the agent, then saves its unfinished work`
+- [x] `change made between turns pauses the room and is not committed`
+- [x] `room will not start in a dirty checkout, and touches nothing`
+- [x] `second active room in the same folder is refused`
+- [x] `path with spaces works` and `repo with no commits gives a clear message`
+- [x] `.env is never committed`, also when nested or force-added by the agent
+- [x] `repo hook does not run on a hub commit`
+- [x] `merge conflict leaves the checkout unchanged`
 
 ### Task 2, parallel: command policy and terminal
 **Files:** `src/server/{policy,terminal}.ts` and tests

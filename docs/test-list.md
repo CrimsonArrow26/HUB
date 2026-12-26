@@ -14,6 +14,7 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 | One task from plan to done with fake agents | Routing, folder turns, commits, notes, usage and wake-ups together |
 | Stop the hub in the middle of that task and restart | Leases, unfinished turns, notes and commits recover |
 | One tampering run: an agent changes `.hub/`, `.git/config` and hooks during its turn | Codex can edit `.hub/`; hub commits must not start planted programs |
+| Folder turns: two hubs on one database; a linked worktree, submodules and Git LFS; a large repository; another program holding `.git/index.lock`; the hub stopped while opening or closing a room | One holder, no lost work, clear refusals |
 | Notes: stop the hub while it writes one; add some between turns; project folder read-only or on a disconnected drive | Nothing lost or doubled, no false outside change, and a slow drive doesn't stall the hub |
 | Commands: one safe, one approved, one denied, one always allowed | Rules, approvals and terminal together, including a real `npm test` and `git status` |
 | Terminal: stop the hub during a command; many commands in one session | Interrupted runs, leftover processes and handles |

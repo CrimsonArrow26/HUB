@@ -34,6 +34,9 @@ All agents work in the project folder itself, on a branch called `hub/<room>`. O
 - If a lease runs out, the hub stops the agent first, then commits what is there as "Unfinished work by <agent>". Nothing is lost and the next agent starts clean.
 - Before a turn starts, the hub checks that nothing changed since the last one ended. If something did, the room pauses and asks you whether to keep it. Changes made by you or an open session *during* a turn can't be told apart from the agent's.
 - Starting a room needs a clean checkout. The hub never stashes or discards your work.
+- An agent's own commits become one hub commit with the same files. Changes to Git settings or hooks during a turn are put back, the changed files are kept in the hub's data folder, and you are told.
+- Never committed: `.env*`, key and credential files, `.npmrc`, files holding a hub token, and files reached through links.
+- A project in a subfolder of a repository works if that repository has committed files there. The branch and commits then cover the whole repository.
 - Only you can merge the room's branch. If tasks are unfinished, the hub lists them first.
 
 ## Shared notes
