@@ -6,6 +6,7 @@ import type { RoomClient, RoomState } from '../../client/store.ts';
 import { InputError, runInput, type Result, type View } from '../commands.ts';
 import { suggest } from '../suggest.ts';
 import { Approval, approvalParts, Question, type Answer } from './Approval.ts';
+import { Dashboard, type Detail } from './Dashboard.ts';
 import { createFeed, localItem, timeOf, type FeedItem } from './feed.ts';
 import { turnLines } from '../../client/turns.ts';
 import { h } from './h.ts';
@@ -14,9 +15,9 @@ import { Panes } from './Panes.ts';
 import { RunView } from './RunView.ts';
 import { StatusLine } from './StatusLine.ts';
 
-type Props = { api: Api; client: RoomClient; welcome: string[]; openLink(url: string): void };
+type Props = { api: Api; client: RoomClient; welcome: string[]; openLink(url: string, asWindow?: boolean): void; asDashboard?: boolean };
 
-export function App({ api, client, welcome, openLink }: Props) {
+export function App({ api, client, welcome, openLink, asDashboard = false }: Props) {
   const { exit } = useApp();
   const { write } = useStdout();
   const { columns, rows } = useWindowSize();
@@ -24,7 +25,10 @@ export function App({ api, client, welcome, openLink }: Props) {
   const [items, setItems] = useState<FeedItem[]>(() => welcome.map(localItem));
   const [value, setValue] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const [view, setView] = useState<View>({ kind: 'feed' });
+  /** Where Esc leads back to. */
+  const [home, setHome] = useState<View>({ kind: asDashboard ? 'dashboard' : 'feed' });
+  const [view, setView] = useState<View>(home);
+  const [detail, setDetail] = useState<Detail | null>(null);
   const [ask, setAsk] = useState<Result['ask'] | null>(null);
   /** Approvals answered here, hidden until the hub confirms. */
   const [answered, setAnswered] = useState<string[]>([]);
@@ -66,10 +70,18 @@ export function App({ api, client, welcome, openLink }: Props) {
   const optionsFor = (text: string) => (state ? suggest(text, state, products) : { options: [], first: -1, usage: null });
   const listed = closedFor === value ? 0 : optionsFor(value).options.length;
 
-  function show({ lines, copy, view: next, quit, ask: question }: Result): void {
+  function goTo(next: View): void {
+    setView(next);
+    setDetail(null);
+    if (next.kind === 'feed' || next.kind === 'dashboard') setHome(next);
+  }
+
+  function show({ lines, copy, view: next, quit, ask: question }: Result, title = ''): void {
     if (lines?.length) print(localItem(lines.join('\n')));
+    // The panels would cover most of a long answer above them.
+    if (view.kind === 'dashboard' && !next && lines?.length) setDetail({ kind: 'text', title, text: lines.join('\n') });
     if (copy) write(`\n${copy}\n\n`);
-    if (next) setView(next);
+    if (next) goTo(next.kind === 'dashboard' && view.kind === 'dashboard' ? { kind: 'feed' } : next);
     if (question) setAsk(question);
     if (quit) exit();
   }
@@ -83,7 +95,7 @@ export function App({ api, client, welcome, openLink }: Props) {
       const result = await runInput(text, { api, state, now: Date.now(), openLink });
       setValue((now) => (now === text ? '' : now));
       if (text.startsWith('/') && (result.lines || result.copy)) print(localItem(`> ${text}`));
-      show(result);
+      show(result, text);
     } catch (error) {
       // The text stays, so it can be corrected.
       setProblem(error instanceof InputError || error instanceof Error ? error.message : String(error));
@@ -106,7 +118,7 @@ export function App({ api, client, welcome, openLink }: Props) {
   }
 
   useInput((_typed, key) => {
-    if (key.escape && view.kind === 'panes') setView({ kind: 'feed' });
+    if (key.escape && view.kind === 'panes') goTo(home);
   }, { isActive: view.kind === 'panes' && !ask && listed === 0 });
 
   const width = Math.max(20, columns);
@@ -121,8 +133,13 @@ export function App({ api, client, welcome, openLink }: Props) {
 
   return h(Box, { flexDirection: 'column', width },
     h(Static as typeof Static<FeedItem>, { items, children: (item: FeedItem) => h(FeedLine, { key: item.key, item, columns: width }) }),
-    state && run ? h(RunView, { key: run.id, api, run, name: nameOf(state, run.agentId), columns: width, rows: bigRows, isActive: !ask && listed === 0, onBack: () => setView({ kind: 'feed' }) }) : null,
-    state && !run && (working.length >= 2 || (view.kind === 'panes' && working.length === 1))
+    state && run ? h(RunView, { key: run.id, api, run, name: nameOf(state, run.agentId), columns: width, rows: bigRows, isActive: !ask && listed === 0, onBack: () => goTo(home) }) : null,
+    state && view.kind === 'dashboard'
+      ? h(Dashboard, {
+        state, items, columns: width, rows: bigRows, now: Date.now(), isActive: !ask && value === '', detail, onDetail: setDetail,
+        onRun: (runId) => goTo({ kind: 'run', runId }), onBack: () => goTo({ kind: 'feed' }),
+      }) : null,
+    state && !run && view.kind !== 'dashboard' && (working.length >= 2 || (view.kind === 'panes' && working.length === 1))
       ? h(Panes, { state, agents: working, columns: width, rows: paneRows, canSwitch: value === '' }) : null,
     view.kind === 'panes' && working.length === 0 ? h(Text, { dimColor: true }, 'No agent is working. Esc Back') : null,
     !run && view.kind === 'feed' && alone.length > 0
@@ -133,11 +150,11 @@ export function App({ api, client, welcome, openLink }: Props) {
       question: ask.question, hasText: value !== '', columns: width,
       onAnswer(yes) {
         setAsk(null);
-        if (yes) ask.yes().then(show, (error: Error) => setProblem(error.message));
+        if (yes) ask.yes().then((result) => show(result), (error: Error) => setProblem(error.message));
       },
     }) : null,
     h(Input, {
-      value, problem, columns: width, onSubmit: (text) => void submit(text), suggest: optionsFor, closedFor, onClose: setClosedFor, listRows,
+      value, problem, columns: width, onSubmit: (text) => void submit(text), suggest: optionsFor, closedFor, onClose: setClosedFor, listRows, leavesArrows: view.kind === 'dashboard',
       isActive: true,
       onChange(next) {
         // With an empty box, these keys answer the question above it.

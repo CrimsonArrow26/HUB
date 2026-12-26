@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - The app window is the web interface in Edge
+The owner asked for a graphical interface next to the terminal. Edge comes with Windows and can show a page in a window of its own, so this needs no package and no second interface. Electron or Tauri would add a large dependency or a build step for the same page. The dashboard in the terminal is drawn with ink, which the feed already uses.
+
 ## 2026-12-26 - Notes can stay on this PC, by Git's own exclude file
 Owner's choice: notes are committed by default, with a setting per project to keep them local. It is a line in `.git/info/exclude`, not a field in the database: Git itself then leaves the notes out, for the hub and for the owner's own commits alike. The alternative, `.gitignore`, would add a change to the project that others see. If Git already has notes, the hub refuses, because a setting can't take them out of history.
 

@@ -4,7 +4,7 @@ import type { RoomState } from '../client/store.ts';
 import { exactText, safeText } from '../shared/text.ts';
 import { levels, noteFiles, roles, type Agent, type Level, type NoteFile, type Role } from '../shared/types.ts';
 
-export type View = { kind: 'feed' } | { kind: 'run'; runId: string } | { kind: 'panes' };
+export type View = { kind: 'feed' } | { kind: 'run'; runId: string } | { kind: 'panes' } | { kind: 'dashboard' };
 export type Result = {
   lines?: string[];
   /** Printed without breaking long lines, so they can be copied. */
@@ -17,7 +17,7 @@ export type Result = {
 /** What was typed can't be done as it is, so the interface keeps it to correct. */
 export class InputError extends Error {}
 
-type Context = { api: Api; state: RoomState; now: number; openLink(url: string): void };
+type Context = { api: Api; state: RoomState; now: number; openLink(url: string, asWindow?: boolean): void };
 type Command = { usage: string; about: string; run(words: string[], rest: string, context: Context): Promise<Result> | Result };
 
 const LABEL_JOINED = 'Own permissions';
@@ -308,6 +308,15 @@ const commands: Record<string, Command> = {
         ? await api.connectAgent(known.id)
         : (await api.addAgent(state.room.id, { name, platform: platform.toLowerCase(), roles: [...roles], mode: 'joined' })).join;
       return { copy: joinLines(name, steps!).join('\n') };
+    },
+  },
+  dashboard: { usage: '/dashboard', about: 'Show tasks, agents, commands and activity as panels, or go back to the feed', run: () => ({ view: { kind: 'dashboard' } }) },
+  app: {
+    usage: '/app', about: 'Open this room in a window of its own',
+    async run(_words, _rest, { api, state, openLink }) {
+      const { path } = await api.signInLink();
+      openLink(`${api.url}${path}&room=${state.room.id}`, true);
+      return { lines: ['Opening Agent Hub in its own window.'] };
     },
   },
   web: {

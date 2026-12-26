@@ -1,17 +1,8 @@
 import { useState } from 'react';
-import { isOpenTask, nameOf, taskWords } from '../../client/describe.ts';
+import { isOpenTask, nameOf, stages, taskWords } from '../../client/describe.ts';
 import { sizes, type Task } from '../../shared/types.ts';
 import type { RoomProps } from '../App.tsx';
 import { Button, Confirm, Loading, Overlay, PageHead, Problem, useAction, useLoad } from '../ui.tsx';
-
-const stages: { title: string; statuses: Task['status'][] }[] = [
-  { title: 'Plan', statuses: ['open', 'planning'] },
-  { title: 'Build', statuses: ['ready', 'in_progress'] },
-  { title: 'Review', statuses: ['review'] },
-  { title: 'Test', statuses: ['testing'] },
-  { title: 'Blocked', statuses: ['blocked'] },
-  { title: 'Done', statuses: ['done', 'cancelled'] },
-];
 
 export function Tasks({ api, state, rest }: RoomProps) {
   const { room, tasks } = state;

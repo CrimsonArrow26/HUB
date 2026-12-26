@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
 import { basename, relative, isAbsolute, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Api } from '../client/api.ts';
-import { systemProgram } from '../server/adapters/process.ts';
+import { openLink } from './open.ts';
 
 const HELP = `Agent Hub: a room where coding agents from different products work on one project.
 
   hub                       Open the room of the project in this folder
-  hub web                   Open the web interface in the browser
+  hub dashboard             Open it as panels: tasks, agents, commands and activity
+  hub app                   Open the graphical interface in a window of its own
+  hub web                   Open the graphical interface in the browser
   hub status [--json]       Show whether the hub runs, and which agents work
   hub send <@name|all> <text>   Send a message from a script
   hub stop [--force]        Stop the hub. It refuses while agents or commands run, unless forced
@@ -40,17 +41,19 @@ async function main(args: string[]): Promise<number> {
   const config = loadConfig(process.env);
 
   switch (command) {
-    case undefined: {
+    case undefined:
+    case 'dashboard': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) return say(HELP);
       const { api, started } = await ensureHub(config);
-      return openRoom(api, started);
+      return openRoom(api, started, command === 'dashboard');
     }
+    case 'app':
     case 'web': {
       const { api } = await ensureHub(config);
       const room = findRoom((await api.status()).rooms, process.cwd());
       const { path } = await api.signInLink();
-      openLink(`${api.url}${path}${room ? `&room=${room.id}` : ''}`);
-      return say(`Opening ${api.url} in your browser.`);
+      openLink(`${api.url}${path}${room ? `&room=${room.id}` : ''}`, command === 'app');
+      return say(command === 'app' ? 'Opening Agent Hub in its own window.' : `Opening ${api.url} in your browser.`);
     }
     case 'status': {
       const api = await findHub(config);
@@ -87,14 +90,14 @@ async function main(args: string[]): Promise<number> {
   }
 }
 
-async function openRoom(api: Api, started: boolean): Promise<number> {
+async function openRoom(api: Api, started: boolean, asDashboard: boolean): Promise<number> {
   const folder = process.cwd();
   const known = findRoom(await api.rooms(), folder);
   const room = known ?? (await api.createRoom({ name: basename(folder) || folder, projectPath: folder }));
   const welcome = [
     `${room.name}  ${room.projectPath}`,
     ...(started ? ['The hub was started in the background. It goes on after you close this window; "hub stop" ends it.'] : []),
-    ...(known ? [] : ['New room. /add shows the agents on this PC, /goal <text> starts work, /help lists everything.']),
+    ...(known ? [] : ['New room. /add shows the agents on this PC, /goal <text> starts work, / lists every command.']),
   ];
   // Must be set before React loads. Its development version is slower and prints notices.
   process.env.NODE_ENV ??= 'production';
@@ -103,7 +106,7 @@ async function openRoom(api: Api, started: boolean): Promise<number> {
   ]);
   const client = connectRoom(api, room.id);
   try {
-    await render(createElement(App, { api, client, welcome: [welcome.join('\n')], openLink })).waitUntilExit();
+    await render(createElement(App, { api, client, welcome: [welcome.join('\n')], openLink, asDashboard })).waitUntilExit();
   } finally {
     client.close();
   }
@@ -117,12 +120,6 @@ function findRoom<T extends { projectPath: string }>(rooms: T[], folder: string)
     return path === '' || (!path.startsWith('..') && !isAbsolute(path));
   };
   return rooms.filter(isInside).sort((a, b) => b.projectPath.length - a.projectPath.length)[0];
-}
-
-function openLink(url: string): void {
-  // Not through cmd, which would read the "&" in the address.
-  // With its full path, because Windows looks for a bare name in the project folder first.
-  spawn(systemProgram('rundll32.exe'), ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true, cwd: systemProgram('') }).on('error', () => {}).unref();
 }
 
 function say(text: string): number {

@@ -23,7 +23,7 @@ function draw() {
     const [closedFor, onClose] = useState<string | null>(null);
     typed = value;
     return createElement(Input, {
-      value, closedFor, onClose, listRows: 4, isActive: true, problem: null, columns: 80, suggest: (text) => suggest(text, state),
+      value, closedFor, onClose, listRows: 4, leavesArrows: false, isActive: true, problem: null, columns: 80, suggest: (text) => suggest(text, state),
       onChange: setValue, onSubmit: (text) => { sent.push(text); setValue(''); },
     });
   }

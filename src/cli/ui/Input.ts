@@ -13,6 +13,8 @@ type Props = {
   onClose(value: string): void;
   /** How many options fit below the input. */
   listRows: number;
+  /** With nothing typed, the arrows belong to the dashboard. */
+  leavesArrows: boolean;
   isActive: boolean;
   /** Above the input, about what was typed. */
   problem: string | null;
@@ -22,7 +24,7 @@ type Props = {
 const HINT = 'Message the room, @name an agent, or / for commands';
 
 /** One text box, with a list of what can be typed next. Enter sends; pasted text and Alt+Enter keep their line breaks. */
-export function Input({ value, onChange, onSubmit, suggest, closedFor, onClose, listRows, isActive, problem, columns }: Props) {
+export function Input({ value, onChange, onSubmit, suggest, closedFor, onClose, listRows, leavesArrows, isActive, problem, columns }: Props) {
   const [cursor, setCursor] = useState(0);
   const history = useRef<{ entries: string[]; at: number }>({ entries: [], at: 0 });
   // Several keys can arrive before the next drawing, so the newest text is kept here.
@@ -80,6 +82,7 @@ export function Input({ value, onChange, onSubmit, suggest, closedFor, onClose, 
   usePaste((text) => insert(text.replace(/\r\n?/g, '\n')), { isActive });
   useInput((typed, key) => {
     const { value: now, cursor: position } = latest.current;
+    if (leavesArrows && now === '' && (key.upArrow || key.downArrow)) return;
     const move = (to: number) => change(now, Math.max(0, Math.min(now.length, to)));
     if (key.return) {
       if (key.meta || key.shift) return insert('\n');

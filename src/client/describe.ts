@@ -11,6 +11,15 @@ export const taskWords: Record<Task['status'], string> = {
   open: 'Needs a plan', planning: 'Planning', ready: 'Ready to build', in_progress: 'Building', review: 'In review', testing: 'Testing',
   done: 'Done', blocked: 'Blocked', cancelled: 'Cancelled',
 };
+/** The columns of the task board. */
+export const stages: { title: string; statuses: Task['status'][] }[] = [
+  { title: 'Plan', statuses: ['open', 'planning'] },
+  { title: 'Build', statuses: ['ready', 'in_progress'] },
+  { title: 'Review', statuses: ['review'] },
+  { title: 'Test', statuses: ['testing'] },
+  { title: 'Blocked', statuses: ['blocked'] },
+  { title: 'Done', statuses: ['done', 'cancelled'] },
+];
 export const runWords: Record<Run['status'], string> = {
   awaiting_approval: 'Waiting for approval', denied: 'Denied', running: 'Running', exited: 'Exited', stopped: 'Stopped', interrupted: 'Interrupted',
 };

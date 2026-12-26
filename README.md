@@ -22,7 +22,7 @@ Agent Hub runs on your own PC and uses the agents you are already signed in to.
 - **Shared terminal.** Everyone sees every command and its output. A dev server passes to the next agent when its own can't go on. A short list of safe commands runs at once, the rest wait for your click.
 - **Shared notes.** Decisions, risks, questions and findings are kept in `.hub/`, each entry with the agent's name and the time. They are committed with the work, unless you choose to keep them on your PC.
 - **Usage limits** of every agent that reports them, with reset times.
-- **Two interfaces:** in the terminal and in the browser.
+- **Your choice of interface:** a feed or a dashboard in the terminal, or a graphical one in its own window or the browser.
 
 ## Get started
 
@@ -73,7 +73,7 @@ Type these in the room. Typing `/` lists all commands, and the list narrows as y
 
 **4. Approve and merge**
 
-Approve or deny commands as they come up, in the terminal or in the browser with `/web`. When the tasks are done, `/merge` puts the work on your branch. Your branch doesn't change before that.
+Approve or deny commands as they come up, in the terminal, or in a window with `/app`. When the tasks are done, `/merge` puts the work on your branch. Your branch doesn't change before that.
 
 ### If something doesn't work
 
@@ -95,9 +95,15 @@ Approve or deny commands as they come up, in the terminal or in the browser with
 | `/terminals` | See one pane per working agent |
 | `/pause`, `/resume` | Pause and resume the room |
 | `/notes local` | Keep the shared notes out of Git |
-| `/web` | Open the same room in the browser |
+| `/dashboard` | Show tasks, agents, commands and activity as panels. The same command goes back |
+| `/app` | Open the graphical interface in a window of its own |
+| `/web` | Open the graphical interface in the browser |
 | `/merge` | Put the finished work on your branch |
 | `/` | See every command. Keep typing to narrow the list, choose with Up and Down, then press Enter or Tab |
+
+`hub dashboard` and `hub app` open these directly from your project folder. In the dashboard, Left and Right change the panel, Up and Down choose, Enter opens a task, agent or command, and Esc goes back. Without at least 96 columns and enough height, it shows one panel at a time.
+
+![The dashboard in the terminal](docs/images/dashboard.png)
 
 Closing the window leaves the agents working. `hub status` shows what runs, and `hub stop` stops the hub.
 
@@ -151,7 +157,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 797 of 797 pass |
+| Automated tests, with fake agents | 799 of 799 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

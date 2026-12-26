@@ -71,6 +71,8 @@ One Node process. State changes and their event are written in the same transact
 
 **Usage limits** are shown for every agent whose product reports them. The rest say "Not reported".
 
+**Dashboard:** `/dashboard` or `hub dashboard` draws the room as panels in the terminal, from the same state as the feed. `/app` or `hub app` opens the web interface in an Edge window without tabs; without Edge it opens in the browser.
+
 **Typing commands:** in the terminal interface, `/` lists the commands and `@` the agents. The list narrows with each letter, then offers the agents, tasks or choices the command needs. It comes from the commands' own usage texts (`src/cli/suggest.ts`), so a new command appears by itself.
 
 **Shared terminal**
