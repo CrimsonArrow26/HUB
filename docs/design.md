@@ -77,7 +77,7 @@ One Node process. State changes and their event are written in the same transact
 
 **Formatted text:** `src/client/rich.ts` turns Markdown into blocks that both interfaces draw (`src/cli/ui/Rich.ts`, `src/web/Rich.tsx`). HTML stays text, pictures aren't loaded, links show their address and can't be clicked, and a table with too many cells is shown as written, so an agent can't hide anything. The hub's own messages, commands waiting for approval and command output are never formatted.
 
-**Typing commands:** in the terminal interface, `/` lists the commands and `@` the agents. The list narrows with each letter, then offers the agents, tasks or choices the command needs. It comes from the commands' own usage texts (`src/cli/suggest.ts`), so a new command appears by itself.
+**Typing commands:** in the terminal interface, `/` lists the commands and `@` the agents. The list narrows with each letter, then offers the agents, tasks or choices the command needs. It comes from the commands' own usage texts (`src/cli/suggest.ts`), so a new command appears by itself. Ctrl+Backspace deletes a word, as do Alt+Backspace and Ctrl+W.
 
 **Shared terminal**
 - Each command gets its own terminal tab that all agents and you can read, so agents can't type over each other and exit codes are reliable. Trade-off: `cd` and variables don't carry over between commands.

@@ -77,3 +77,19 @@ test('Esc closes the list until the text changes, and the history stays within r
   expect(typed()).toBe('/goa');
   expect(shown()).toContain('Set the goal');
 });
+
+test('Ctrl+Backspace, Alt+Backspace and Ctrl+W delete a word, and Backspace one character', async () => {
+  const { press, typed } = draw();
+  await press('fix the  login page ', '\b');
+  expect(typed()).toBe('fix the  login ');
+  await press('\x7f', '\x7f');
+  expect(typed()).toBe('fix the  logi');
+  await press('\x17', '\x1b\x7f');
+  expect(typed()).toBe('fix ');
+  await press('one two', '\x1b[D', '\b');
+  expect(typed()).toBe('fix one o');
+  await press('\x05', '\b', '\b', '\b', '\b');
+  expect(typed()).toBe('');
+  await press('a', '\x1b\r', 'b', '\b', '\b');
+  expect(typed()).toBe('a');
+});

@@ -93,6 +93,7 @@ Approve or deny commands as they come up, in the terminal, or in a window with `
 | `@all <text>` | Ask every agent |
 | `/goal <text>` | Set the goal and have it planned, built and checked |
 | `/task <text>` | Add one task |
+| Ctrl+Backspace | Delete the word before the cursor |
 | `/tasks`, `/runs`, `/usage`, `/notes` | See tasks, commands, usage limits and shared notes |
 | `/terminals` | See one pane per working agent |
 | `/pause`, `/resume` | Pause and resume the room |

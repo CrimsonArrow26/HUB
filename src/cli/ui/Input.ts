@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
-import { Box, Text, useInput, usePaste } from 'ink';
+import { useEffect, useRef, useState } from 'react';
+import { Box, Text, useInput, usePaste, useStdin } from 'ink';
+import type { EventEmitter } from 'node:events';
 import type { Option, Suggestions } from '../suggest.ts';
 import { h } from './h.ts';
 
@@ -79,6 +80,16 @@ export function Input({ value, onChange, onSubmit, suggest, closedFor, onClose, 
     close(text);
   }
 
+  // Ink reports Backspace and Ctrl+Backspace as the same key. Terminals send them as 7f and 08.
+  const isWordKey = useRef(false);
+  const { internal_eventEmitter: keys } = useStdin() as unknown as { internal_eventEmitter: EventEmitter };
+  // Before useInput's own listener, so that it is known when the key is handled.
+  useEffect(() => {
+    const onKey = (sent: string) => void (isWordKey.current = sent === '\b');
+    keys.prependListener('input', onKey);
+    return () => void keys.off('input', onKey);
+  }, [keys]);
+
   usePaste((text) => insert(text.replace(/\r\n?/g, '\n')), { isActive });
   useInput((typed, key) => {
     const { value: now, cursor: position } = latest.current;
@@ -98,6 +109,10 @@ export function Input({ value, onChange, onSubmit, suggest, closedFor, onClose, 
       return option && change(option.text, option.text.length);
     }
     if (key.escape && list().options.length > 0) return close(now);
+    if ((key.backspace && (key.meta || isWordKey.current)) || (key.ctrl && typed === 'w')) {
+      const start = wordStart(now, position);
+      return change(now.slice(0, start) + now.slice(position), start);
+    }
     if (key.backspace) return position > 0 ? change(now.slice(0, position - before(now, position)) + now.slice(position), position - before(now, position)) : undefined;
     if (key.delete) return change(now.slice(0, position) + now.slice(position + after(now, position)), position);
     if (key.leftArrow) return move(position - before(now, position));
@@ -141,6 +156,15 @@ function List({ options, chosen, usage, rows, columns }: { options: Option[]; ch
         h(Box, { flexGrow: 1 }, h(Text, { dimColor: !isChosen, wrap: 'truncate' }, about)));
     }),
     h(Text, { dimColor: true, wrap: 'truncate' }, `${place}   Up/Down Choose   Enter ${enter}   Esc Close`));
+}
+
+/** Where the word before a position starts. Spaces after the word go with it, and a line break is a step of its own. */
+function wordStart(text: string, at: number): number {
+  let start = at;
+  while (start > 0 && /[^\S\n]/.test(text[start - 1]!)) start--;
+  if (start === at && text[start - 1] === '\n') return start - 1;
+  while (start > 0 && /\S/.test(text[start - 1]!)) start--;
+  return start;
 }
 
 /** How long the character before or after a position is, so an emoji isn't cut in half. */
