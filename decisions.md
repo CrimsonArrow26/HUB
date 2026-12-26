@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - The hub claims a task for the agent it starts
+Whether an agent can edit files is fixed when its turn starts, so the hub must know the task first. Letting the agent claim it would need a second turn for building. Sessions you opened still claim tasks themselves.
+
 ## 2026-12-26 - Agents may edit normal project files with their own tools during their turn
 Asking you for every edit would make agents such as OpenCode unusable, and the main three already work this way. The path must be inside the project after following links, and not protected. Their commands follow the same rules as the hub's own terminal.
 

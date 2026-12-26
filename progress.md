@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 05:58 - Scheduler (Phase 2 task 2)
+- **Asked:** agents that take turns and hand work to each other
+- **Changed:** `src/server/{scheduler,prompt}.ts`, small additions to `tasks.ts` and `folder.ts`, `tests/scheduler.test.ts`, docs. Report: `reports/13-scheduler.md`
+- **Checked:** build passes; 12 of 13 scheduler tests at first, 13 of 13 after correcting the test; with task and routing tests 47 of 47. Full tests not run
+- **Problems:** not connected yet
+- **Next:** connect everything in the running hub
+
 ## 2026-12-26 05:53 - Command approvals (Phase 3 task 3, first part)
 - **Asked:** safe commands run at once, everything else needs a click
 - **Changed:** `src/server/approvals.ts`, `src/server/files.ts`, `src/server/adapters/{acp,types}.ts`, `src/shared/types.ts`, tests, docs. Report: `reports/12-command-approvals.md`

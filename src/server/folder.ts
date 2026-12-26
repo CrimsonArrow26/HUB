@@ -62,6 +62,7 @@ export type FolderOptions = {
 export type Folder = {
   /** Checks the project folder and puts it on the room's branch. Does nothing if the room's folder is open. */
   open(roomId: string): Promise<OpenFolder>;
+  isOpen(roomId: string): boolean;
   /** Ends the room's use of the folder and, if nothing is in the way, goes back to the branch the owner started from. */
   close(roomId: string): Promise<{ branch: string; reason?: string }>;
   /** Asks for the turn. `waitingFor` is an agent id, or 'user' while the room is paused. A message tells the agent when its turn starts. */
@@ -799,6 +800,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
 
   return {
     open,
+    isOpen: (roomId) => find(roomId)?.status === 'open',
     async close(roomId) {
       return locked(getOpen(roomId).rootKey, async () => {
         await finishPending(getOpen(roomId));

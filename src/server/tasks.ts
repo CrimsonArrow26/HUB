@@ -41,8 +41,8 @@ export type Tasks = {
   route(roomId: string): void;
   /** For the owner only; the caller checks that. The choice stays until the stage ends. */
   assign(taskId: string, agentId: string): Task;
-  /** Gives agents the full time to claim again. Call it when the hub starts. */
-  restartWaits(): void;
+  /** Gives agents the full time to claim again: for these tasks, or for all when the hub starts. */
+  restartWaits(taskIds?: string[]): void;
   /** Sends a read-only question to a free light or standard agent and returns that agent, or null if none is free. */
   askHelper(agentId: string, question: string, taskId?: string): Agent | null;
   claim(agentId: string, taskId: string): { lease: number };
@@ -121,6 +121,7 @@ export function createTasks(ctx: Ctx): Tasks {
     "SELECT DISTINCT room_id AS id FROM tasks WHERE holder_id IS NULL AND status IN ('open', 'ready', 'review', 'testing') ORDER BY room_id",
   );
   const updateWaits = db.sql.prepare('UPDATE tasks SET assigned_at = ? WHERE holder_id IS NULL AND assigned_at IS NOT NULL');
+  const updateWait = db.sql.prepare('UPDATE tasks SET assigned_at = ? WHERE id = ? AND holder_id IS NULL AND assigned_at IS NOT NULL');
   const updateLastTask = db.sql.prepare('UPDATE agents SET last_task_at = ? WHERE id = ?');
   const insertNotice = db.sql.prepare('INSERT OR IGNORE INTO owner_notices (room_id, situation) VALUES (?, ?)');
   const selectNotices = db.sql.prepare('SELECT situation FROM owner_notices WHERE room_id = ?');
@@ -384,8 +385,9 @@ export function createTasks(ctx: Ctx): Tasks {
         return get(taskId);
       });
     },
-    restartWaits() {
-      updateWaits.run(now());
+    restartWaits(taskIds) {
+      if (!taskIds) return void updateWaits.run(now());
+      for (const id of taskIds) updateWait.run(now(), id);
     },
     askHelper(agentId, question, taskId) {
       checkText('Question', question, MAX_TEXT_KB);

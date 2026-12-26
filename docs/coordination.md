@@ -14,6 +14,7 @@ All agents work in the project folder itself, on a branch called `hub/<room>`. O
 | Anything done by a hub-started agent labelled **Own permissions** | |
 
 - The turn belongs to a task lease. It passes on when the work is submitted, returned, blocked or finished, or the lease runs out. A command waiting for your approval keeps it, and so does one running in the foreground, for up to an hour. An agent can't hand on its work while it has either. Background commands go on after the turn; if they change files, the hub notices before the next one.
+- The hub claims a task for an agent it starts, so the turn begins with the right access. After handing on the folder, an agent has 15 seconds to finish its answer; the next one starts after that.
 - Waiting agents queue; the hub wakes the next one in the order given in [routing.md](routing.md).
 - Each turn has a rising number, and actions from an older turn are refused.
 - One room at a time can be active in a project folder.

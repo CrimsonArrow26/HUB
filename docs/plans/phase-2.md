@@ -37,18 +37,18 @@ The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapter
 
 ### Task 2: scheduler
 **Files:** `src/server/scheduler.ts`, `src/server/prompt.ts`, `tests/scheduler.test.ts`
-**Produces:** `createScheduler(ctx, adapters): { start(); stop(); poke(agentId) }`; `buildPrompt({ agent, room, messages, tasks }): string`
+**Produces:** `createScheduler(ctx, options): { start, tick, poke, halt, resume, stopTurn, close }`; `buildPrompt({ agent, room, agents, messages, task?, canEdit, isReminder? }): { text, messageThrough }`
 
-- [ ] `broadcast wakes nobody`
-- [ ] `direct message wakes only its target`
-- [ ] `message during a turn starts exactly one more turn`
-- [ ] `failed turn keeps its messages pending`
-- [ ] `third failure marks agent failed`
-- [ ] `signed-out or out-of-quota agent pauses with the reason and no retry`
-- [ ] `41st turn pauses the room`
-- [ ] `seventh agent message without task progress pauses the room`
-- [ ] `live turn renews its lease`
-- [ ] `agent text is marked untrusted in the prompt and cannot close the marker`
+- [x] `broadcast wakes nobody`
+- [x] `direct message wakes only its target`
+- [x] `message during a turn starts exactly one more turn`
+- [x] `failed turn keeps its messages pending`
+- [x] `third failure marks agent failed`
+- [x] `signed-out or out-of-quota agent pauses with the reason and no retry`
+- [x] `41st turn pauses the room`
+- [x] `seventh agent message without task progress pauses the room`
+- [x] `live turn renews its lease`
+- [x] `agent text is marked untrusted in the prompt and cannot close the marker`
 
 ### Task 2b: file reading tools
 **Files:** `src/server/files.ts`, additions to `mcp.ts`, `tests/files.test.ts`. Needed because Codex can't read files once its shell is removed.
