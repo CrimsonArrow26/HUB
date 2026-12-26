@@ -292,12 +292,31 @@ test('an agent with its own permissions only runs while it has the folder', asyn
   s.scheduler.start();
   s.say(ann, 'Hello');
   await s.settle();
-  expect(s.adapter.turns).toEqual([]);
-  expect(s.inbox()).toEqual([expect.stringContaining("can't read it yet")]);
+  // A question needs no task, but it only lets the agent read, and the folder is free again afterwards.
+  expect(s.adapter.turns[0]!.input).toMatchObject({ access: 'read' });
+  expect(s.adapter.turns[0]!.input.prompt).toContain('waiting for your answer');
+  expect([s.folder.holder(), s.messages.pending(ann)]).toEqual([undefined, []]);
   s.addTask('Cart');
   await s.settle();
-  expect(s.adapter.turns[0]!.input).toMatchObject({ access: 'write' });
-  expect(s.adapter.turns[0]!.input.prompt).toContain('Hello');
+  expect(s.adapter.turns[1]!.input).toMatchObject({ access: 'write' });
+});
+
+test('a message to the whole room wakes only the agents chosen to answer, one after another with their own permissions', async () => {
+  const s = setup([{ hold: true }, { hold: true }], { mayStart: async () => ({ ok: true, ownPermissions: true }) });
+  const [ann, bob, cat] = [s.add('Ann'), s.add('Bob'), s.add('Cat')];
+  s.scheduler.start();
+  s.messages.send({ roomId: s.room, from: 'user', to: 'all', text: 'What is this?', wake: [ann, bob] });
+  const first = await s.adapter.started(1);
+  await s.settle();
+  expect(s.adapter.turns).toHaveLength(1);
+  expect(s.adapter.turns[0]!.input.prompt).toContain('who each send their own answer');
+  first.letGo();
+  const second = await s.adapter.started(2);
+  second.letGo();
+  await s.settle();
+  expect(s.adapter.turns.map(({ input }) => input.agentId).sort()).toEqual([ann, bob].sort());
+  expect(s.messages.pending(cat)).toMatchObject([{ direct: false }]);
+  expect(s.folder.holder()).toBeUndefined();
 });
 
 test('permissions end with the turn, output is recorded, and usage is saved', async () => {

@@ -21,7 +21,8 @@ export type Turn = {
   turn: number;
   roomId: string;
   agentId: string;
-  taskId: string;
+  /** Null if the agent only answers a message. */
+  taskId: string | null;
   since: number;
   /** The agent's time is over and the hub is saving its work. */
   ending: boolean;
@@ -69,8 +70,8 @@ export type Folder = {
   isOpen(roomId: string): boolean;
   /** Ends the room's use of the folder and, if nothing is in the way, goes back to the branch the owner started from. */
   close(roomId: string): Promise<{ branch: string; reason?: string }>;
-  /** Asks for the turn. `waitingFor` is an agent id, or 'user' while the room is paused. A message tells the agent when its turn starts. */
-  take(agentId: string, taskId: string): Promise<{ turn: number } | { waitingFor: string }>;
+  /** Asks for the turn, without a task only to answer a message. `waitingFor` is an agent id, or 'user' while the room is paused. A message tells the agent when its turn starts. */
+  take(agentId: string, taskId: string | null): Promise<{ turn: number } | { waitingFor: string }>;
   /** Commits the agent's changes and passes the turn on. Refused if git needs something from the agent first. */
   end(turn: number, summary: string): Promise<Saved>;
   /** Asks the owner to put a hook or tool setting in place, without writing it. `path` starts at the project folder. */
@@ -82,7 +83,7 @@ export type Folder = {
   holder(roomId: string): Turn | undefined;
   /** Oldest first. */
   waiting(roomId: string): Waiting[];
-  /** Ends every turn whose task is no longer held. Call it from time to time, after the tasks' own `expire`. */
+  /** Ends every turn whose task is no longer held, or whose agent has stopped answering. Call it from time to time, after the tasks' own `expire`. */
   expire(): Promise<void>;
   /** Gives the turn to the next agent if it is free. Call it after the owner resumes the room. */
   next(roomId: string): Promise<void>;
@@ -130,7 +131,7 @@ type Row = Repo & {
   pausedFor: string | null;
 };
 type TurnRow = {
-  id: number; roomId: string; agentId: string; taskId: string; status: string; turn: number | null; passes: number;
+  id: number; roomId: string; agentId: string; taskId: string | null; status: string; turn: number | null; passes: number;
   base: string | null; since: number; startedAt: number | null;
 };
 /** Commits that exist, written down before any branch moves, so a crash can neither lose nor repeat them. */
@@ -242,7 +243,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       return {
         agentId, since, passes,
         changesRequested: task?.changesRequested ?? false,
-        unblocks: all.filter((other) => !['done', 'cancelled'].includes(other.status) && other.dependsOn.includes(taskId)).length,
+        unblocks: taskId === null ? 0 : all.filter((other) => !['done', 'cancelled'].includes(other.status) && other.dependsOn.includes(taskId)).length,
       };
     });
   }
@@ -271,8 +272,17 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
     return pausedReason !== null && pausedReason === find(row.roomId)?.pausedFor;
   }
 
-  function tellOwner(roomId: string, text: string, taskId?: string): void {
-    messages.send({ roomId, from: 'hub', to: 'user', text, taskId });
+  function tellOwner(roomId: string, text: string, taskId?: string | null): void {
+    messages.send({ roomId, from: 'hub', to: 'user', text, taskId: taskId ?? undefined });
+  }
+
+  /** What the turn is for, in words. */
+  const titleOf = (taskId: string | null) => (taskId === null ? 'answering a message' : tasks.get(taskId).title);
+
+  /** For work that is saved without the agent handing it on. */
+  function unfinishedSummary({ agentId, taskId }: TurnRow): string {
+    const { name } = rooms.agent(agentId);
+    return taskId === null ? `Changes by ${name} while answering a message` : `Unfinished work by ${name}\n\n${titleOf(taskId)}`;
   }
 
   /** One operation at a time per folder. */
@@ -507,7 +517,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       tellOwner(row.roomId, notice, turn.taskId);
     }
 
-    const message = `${subjectOf(summary)}\n\nHub-Task: ${turn.taskId}\nHub-Turn: ${turn.turn}`;
+    const message = `${subjectOf(summary)}\n\n${taskLine(turn)}Hub-Turn: ${turn.turn}`;
     const author = { name: agent.name, email: `${agent.name.toLowerCase()}@agent-hub.invalid` };
     // Notes alone wait for the next commit: the agent, such as a tester, changed nothing itself.
     const commit = work.length === 0 ? undefined : await makeCommit(git, row, base, [...work, ...noteChanges], author, message);
@@ -620,7 +630,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       const { name } = rooms.agent(change.agentId);
       const work = (await readChanges(git, row, row.lastCommit)).work.filter((path) => paths.includes(path));
       const author = { name, email: `${name.toLowerCase()}@agent-hub.invalid` };
-      const message = `${subjectOf(`Change ${listPaths(paths)}`)}\n\nKept by the owner.\n\nHub-Task: ${change.taskId}\nHub-Turn: ${change.turn}`;
+      const message = `${subjectOf(`Change ${listPaths(paths)}`)}\n\nKept by the owner.\n\n${taskLine(change)}Hub-Turn: ${change.turn}`;
       const commit = await makeCommit(git, row, row.lastCommit, work, author, message);
       if (commit) {
         const save = { target: commit, from: row.lastCommit, headRef: `refs/heads/${row.branch}`, head: row.lastCommit };
@@ -683,7 +693,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
     if (found.open.length > 0) {
       // Saved first, so that a turn that is ended twice tells it only once.
       await replaceFile(beforePath(row), JSON.stringify({ ...before, settings: await readGitSettings(row) } satisfies Before));
-      messages.send({ roomId: row.roomId, from: 'hub', to: 'all', text: `${agent.name} changed this project's git settings: ${found.open.join('; ')}.`, taskId: turn.taskId });
+      messages.send({ roomId: row.roomId, from: 'hub', to: 'all', text: `${agent.name} changed this project's git settings: ${found.open.join('; ')}.`, taskId: turn.taskId ?? undefined });
     }
     return notices;
   }
@@ -739,7 +749,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
           const current = getOpen(row.roomId);
           await finishPending(current);
           if ((selectTurnRow.get(id) as TurnRow).status === 'closing') {
-            await saveTurn(find(row.roomId)!, turn, `Unfinished work by ${agent.name}\n\n${tasks.get(turn.taskId).title}`);
+            await saveTurn(find(row.roomId)!, turn, unfinishedSummary(turn));
           }
         } catch (error) {
           if (!(error instanceof HubError)) console.error("Saving an agent's unfinished work failed:", error);
@@ -793,7 +803,8 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       for (const entry of queue) if (choice!.passed.includes(entry.agentId)) addPass.run(entry.id);
       startTurn.run(now(), row.lastCommit, next.id);
       announce(roomId);
-      if (next.agentId === asking) return;
+      // An agent that only answers is started by the hub, with the message itself.
+      if (next.agentId === asking || next.taskId === null) return;
       const { turn } = selectTurnRow.get(next.id) as TurnRow;
       const text = `The project folder is yours: turn ${turn}, for "${tasks.get(next.taskId).title}". You can change files now.`;
       messages.send({ roomId, from: 'hub', to: next.agentId, text, taskId: next.taskId });
@@ -801,6 +812,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
   }
 
   function stillWants({ agentId, taskId }: TurnRow): boolean {
+    if (taskId === null) return true;
     const task = tasks.get(taskId);
     const heldByOther = task.holderId !== null && task.holderId !== agentId && task.leaseExpiresAt! > now();
     return !heldByOther && !['done', 'blocked', 'cancelled'].includes(task.status);
@@ -818,7 +830,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       // An agent could put a link here to make the hub write somewhere else.
       if (!lstatSync(folder).isDirectory()) return;
       const describeEntry = ({ agentId, taskId }: TurnRow) => ({
-        agent: rooms.agent(agentId).name, task: taskId, title: tasks.get(taskId).title,
+        agent: rooms.agent(agentId).name, task: taskId, title: titleOf(taskId),
       });
       const holder = holderRow(roomId);
       const contents = {
@@ -1066,12 +1078,11 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       const { roomId } = rooms.agent(agentId);
       const row = getOpen(roomId);
       const asked = db.tx(() => {
-        const task = tasks.get(taskId);
-        if (task.roomId !== roomId) throw new HubError('not_found', `There is no task "${taskId}" in this room.`);
+        if (taskId !== null && tasks.get(taskId).roomId !== roomId) throw new HubError('not_found', `There is no task "${taskId}" in this room.`);
         const holder = holderRow(roomId);
         if (holder?.agentId === agentId && holder.status === 'active') {
           if (holder.taskId === taskId) return holder.id;
-          throw new HubError('conflict', `You have turn ${holder.turn} for "${tasks.get(holder.taskId).title}". Finish it before asking for another.`);
+          throw new HubError('conflict', `You have turn ${holder.turn} for "${titleOf(holder.taskId)}". Finish it before asking for another.`);
         }
         const waiting = waitingRows(roomId).find((entry) => entry.agentId === agentId);
         if (waiting?.taskId === taskId) return waiting.id;
@@ -1150,8 +1161,8 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
         if (!turn) return [];
         // The owner is sorting out why it couldn't be saved.
         if (turn.status === 'closing') return isPausedForFolder(row) ? [] : [{ row, turn }];
-        const task = tasks.get(turn.taskId);
-        const isHeld = task.holderId === turn.agentId && task.leaseExpiresAt! > now();
+        const task = turn.taskId === null ? null : tasks.get(turn.taskId);
+        const isHeld = task ? task.holderId === turn.agentId && task.leaseExpiresAt! > now() : rooms.agent(turn.agentId).status === 'working';
         return isHeld || turn.startedAt! + CLAIM_MS > now() ? [] : [{ row, turn }];
       });
       await Promise.all(due.map(({ row, turn }) => closeTurn(row, turn.id, true)));
@@ -1183,7 +1194,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
         }
         const holder = holderRow(roomId);
         if (holder?.status === 'active') throw new HubError('conflict', `${rooms.agent(holder.agentId).name} has the turn now, so there is nothing to keep.`);
-        if (holder) await saveTurn(getOpen(roomId), holder, `Unfinished work by ${rooms.agent(holder.agentId).name}\n\n${tasks.get(holder.taskId).title}`);
+        if (holder) await saveTurn(getOpen(roomId), holder, unfinishedSummary(holder));
 
         row = getOpen(roomId);
         const git = await openGit(row, env);
@@ -1295,7 +1306,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
         db.tx(() => {
           setHook.run('discarded', note, null, now(), id, 'pending');
           announceHook(id);
-          if (note) messages.send({ roomId, from: 'hub', to: agentId, text: `The user discarded your change to ${names}.\nReason: ${note}`, taskId });
+          if (note) messages.send({ roomId, from: 'hub', to: agentId, text: `The user discarded your change to ${names}.\nReason: ${note}`, taskId: taskId ?? undefined });
         });
         return toHookChange(selectHook.get(id) as HookRow);
       }
@@ -1363,6 +1374,9 @@ function stale(turn: number): HubError {
 function toRow(row: Record<string, unknown>): Row {
   return { ...row, indexStale: row.indexStale === 1, pending: row.pending === null ? null : JSON.parse(String(row.pending)) } as Row;
 }
+
+/** Ties a commit to its task, if it has one. */
+const taskLine = ({ taskId }: { taskId: string | null }) => (taskId === null ? '' : `Hub-Task: ${taskId}\n`);
 
 function toTurn({ turn, roomId, agentId, taskId, startedAt, status }: TurnRow): Turn {
   return { turn: turn!, roomId, agentId, taskId, since: startedAt!, ending: status === 'closing' };

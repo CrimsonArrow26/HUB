@@ -50,7 +50,9 @@ One Node process. State changes and their event are written in the same transact
 ### Rules that matter
 
 **Waking agents**
-- Only a direct message or an assigned task wakes an agent. Messages to everyone don't, which prevents most reply loops.
+- A message from you always gets an answer: plain text wakes one agent, chosen by `docs/routing.md` as for planning, `@name` wakes that agent and `@all` every agent. It also starts the room if needed. The other agents read plain text with their next work.
+- Between agents, only a direct message or an assigned task wakes one. Their messages to everyone don't, which prevents most reply loops.
+- Answering needs no task and only lets the agent read. If you ask for changes, it adds tasks. An agent with its own permissions has the project folder while it answers, so two never run at once.
 - One turn at a time per agent. Messages arriving mid-turn are batched into the next.
 - Messages are acknowledged only after a successful turn. A failed turn is retried up to 3 times, then the agent is marked failed and you are told.
 - The hub can't wake a session you opened. The UI shows "Waiting for you to prompt it".
@@ -107,7 +109,7 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 - Closing it leaves agents working. `hub stop` stops the hub. It refuses while a turn or command is running, unless you add `--force`.
 - Both interfaces use the same HTTP and WebSocket API through `src/client/`. Neither has a feature or rule of its own on the server.
 - Layout: the room feed scrolls in the terminal's normal history; a status line shows each agent, who has the turn, usage limits and pending approvals; when two or more agents work, a pane for each appears above it; the input box sits at the bottom.
-- Plain text goes to the room. `@claude`, `@codex` or `@agy` at the start sends a direct message, which wakes that agent.
+- Plain text is answered by one agent, `@all` by every agent, and `@claude`, `@codex` or `@agy` at the start by that agent.
 - An approval shows the agent, folder and exact command. `y` approves once, `n` denies, `a` always allows that exact command. It appears only while the input box is empty, and ignores keys for its first 500 ms, so typing can't approve by accident.
 - Control characters in agent text and command output are removed before display, so output can't fake an approval prompt or change the terminal.
 

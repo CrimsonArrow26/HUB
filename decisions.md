@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - A message from the owner always gets an answer
+Before, plain text woke nobody, nothing ran until `/goal` or `/start`, and an agent with its own permissions couldn't answer without a task. The owner typed a request four times and heard nothing. Now one agent answers plain text, and typing starts the room. Waking every agent for each message was the alternative; it uses every account's limit and brings several answers, so that is what `@all` is for. The folder turn can now be without a task. A hidden task for every question was the alternative, but it would fill the task list. SQLite removes the two `NOT NULL` rules in place, so no table is rebuilt.
+
 ## 2026-12-26 - Ask before opening a folder for the first time
 The owner chose a question over refusing some folders. `hub` and `hub dashboard` ask once per folder and keep each yes in `trusted-folders.json` in the hub's data folder, not in the project, where an agent or a cloned repository could write it. Rooms made before this are asked about too. A room made in the web interface isn't asked about there, because its folder is typed in by hand.
 

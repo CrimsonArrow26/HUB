@@ -308,4 +308,11 @@ export const migrations: readonly string[] = [
   ) STRICT;
   CREATE INDEX hook_changes_open ON hook_changes (room_id) WHERE status IN ('pending', 'keeping');
   `,
+  `
+  -- An agent can have the folder only to answer a message, without a task.
+  ALTER TABLE folder_turns ALTER COLUMN task_id DROP NOT NULL;
+  ALTER TABLE hook_changes ALTER COLUMN task_id DROP NOT NULL;
+  -- For an agent chosen to answer a message to the whole room, how many were chosen. Otherwise 0.
+  ALTER TABLE deliveries ADD COLUMN wakes INTEGER NOT NULL DEFAULT 0;
+  `,
 ];

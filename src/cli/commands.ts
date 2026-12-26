@@ -1,4 +1,4 @@
-import type { Api, JoinSteps, Product } from '../client/api.ts';
+import type { Api, JoinSteps, Product, Sent } from '../client/api.ts';
 import { agentTone, duration, isOpenTask, limitTone, nameOf, runStatus, runTone, shortId, statusWords, taskTone, taskWords, undecided } from '../client/describe.ts';
 import { agentColour, parseRich, say, table, type Block, type Span } from '../client/rich.ts';
 import type { RoomState } from '../client/store.ts';
@@ -363,7 +363,9 @@ const commands: Record<string, Command> = {
     run: () => ({
       blocks: [table(['Command', 'What it does'], [
         ...Object.values(commands).map(({ usage, about }) => [{ text: usage, code: true }, about]),
-        [{ text: '@name <text>', code: true }, 'Message one agent. Other text goes to the whole room and wakes nobody'],
+        [{ text: '@name <text>', code: true }, 'That agent answers'],
+        [{ text: '@all <text>', code: true }, 'Every agent answers'],
+        [{ text: '<text>', code: true }, 'One agent answers, and the others can read it'],
       ])],
     }),
   },
@@ -386,14 +388,28 @@ export async function runInput(typed: string, context: Context): Promise<Result>
   if (/^hub( (stop|web|app|dashboard|status|setup|help))?( --\w+)?$/i.test(text)) throw new InputError(`"${text}" works in PowerShell, not in here. Close this with /quit first, then type it.`);
   const direct = text.match(/^@(\S+)\s*([\s\S]*)$/);
   if (!direct) {
-    await api.send(state.room.id, 'all', text);
-    return state.agents.length ? {} : { lines: ['No agent reads this yet. Add one with /add <agent>.'] };
+    return { lines: afterSending(await api.send(state.room.id, 'all', text, 'one'), state) };
   }
   const [, name, message] = direct;
   const to = name!.toLowerCase() === 'all' ? null : agent(state, name!.replace(/[,:]$/, ''));
   if (!message) throw new InputError(`Write the message after @${name}.`);
-  await api.send(state.room.id, to?.name ?? 'all', message);
-  return to?.status === 'away' ? { lines: [`${to.name} is away. It reads this when you prompt it.`] } : {};
+  const sent = await api.send(state.room.id, to?.name ?? 'all', message, to ? 'one' : 'all');
+  return { lines: afterSending(sent, state, to ?? undefined) };
+}
+
+/** Who answers, or what the owner has to do to get an answer. */
+export function afterSending({ answering, started }: Sent, state: RoomState, to?: Agent): string[] {
+  const lines = started ? [`Started on the branch ${started.branch}. Your branch ${started.startBranch} changes only when you merge.`] : [];
+  const inHub = state.agents.filter(({ mode, status }) => mode === 'hub' && status !== 'stopped');
+  if (to?.mode === 'joined') lines.push(`${to.name} is a session you opened, so it reads this when you prompt it.`);
+  else if (to?.status === 'stopped') lines.push(`${to.name} is stopped, so it can't answer. Start it with /resume ${to.name}.`);
+  else if (answering.length === 0) {
+    lines.push(inHub.length === 0 ? 'Nobody can answer yet. Add an agent with /add <agent>, then send this again.' : `${to?.name ?? 'No agent'} can${to ? "'t" : ''} answer now. /agents and /usage show why.`);
+  } else {
+    lines.push(answering.length === 1 ? `${answering[0]} answers.` : `${answering.join(', ')} answer.`);
+    if (state.room.pausedReason !== null) lines.push('The room is paused, so that waits until you type /resume.');
+  }
+  return lines;
 }
 
 /** In the order /help shows them. */

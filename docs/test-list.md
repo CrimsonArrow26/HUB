@@ -8,6 +8,10 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 
 ## Next run: after the next major change
 
+- A request for changes typed as plain text, with the real agents: it should become tasks.
+
+Run on 2026-12-26, after plain messages get an answer: full `npm test` (809 of 809), and a question as plain text and one to `@all`, with the real Claude and Antigravity in a small project.
+
 Run on 2026-12-26, after the question about trust: full `npm test` (806 of 806), and answering no, Ctrl+C and yes in the real program.
 
 Run on 2026-12-26, after the fix for closing: full `npm test` (804 of 804), and closing the real program with `/quit`, `exit` and Ctrl+C.

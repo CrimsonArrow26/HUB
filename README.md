@@ -88,9 +88,11 @@ Approve or deny commands as they come up, in the terminal, or in a window with `
 
 | Type | To |
 |---|---|
-| `/goal <text>` | Set the goal and start |
-| `/task <text>` | Add one task |
+| Any text | Ask a question. One agent answers, and work starts if it hadn't |
 | `@claude <text>` | Ask one agent |
+| `@all <text>` | Ask every agent |
+| `/goal <text>` | Set the goal and have it planned, built and checked |
+| `/task <text>` | Add one task |
 | `/tasks`, `/runs`, `/usage`, `/notes` | See tasks, commands, usage limits and shared notes |
 | `/terminals` | See one pane per working agent |
 | `/pause`, `/resume` | Pause and resume the room |
@@ -165,7 +167,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 806 of 806 pass |
+| Automated tests, with fake agents | 809 of 809 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

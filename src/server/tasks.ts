@@ -17,6 +17,8 @@ export type Part = {
 };
 
 export type Tasks = {
+  /** Who answers a message to the whole room: a planner if one can, and the agent that answered last among equals. Null if nobody can now. */
+  speaker(roomId: string): Agent | null;
   /** `createdBy` is 'user' or an agent id. */
   create(task: {
     roomId: string;
@@ -102,6 +104,10 @@ export function createTasks(ctx: Ctx): Tasks {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const selectTask = db.sql.prepare(`SELECT ${TASK_COLUMNS} FROM tasks WHERE id = ?`);
+  const selectSpeaker = db.sql.prepare(`
+    SELECT agent_id AS agentId FROM deliveries JOIN messages ON id = message_id
+    WHERE room_id = ? AND wakes = 1 ORDER BY message_id DESC LIMIT 1
+  `);
   const selectTasks = db.sql.prepare(`SELECT ${TASK_COLUMNS} FROM tasks WHERE room_id = ? ORDER BY rowid`);
   const selectExpired = db.sql.prepare(
     `SELECT ${TASK_COLUMNS} FROM tasks WHERE holder_id IS NOT NULL AND lease_expires_at <= ? ORDER BY rowid`,
@@ -413,6 +419,15 @@ export function createTasks(ctx: Ctx): Tasks {
         insertQuestion.run(id, agentId, helper.id, at);
         return rooms.agent(helper.id);
       });
+    },
+    speaker(roomId) {
+      const agents = rooms.agents(roomId).filter(({ mode }) => mode === 'hub');
+      const known = candidates(agents, holdersOf(selectTasks.all(roomId).map(toTask)));
+      const last = selectSpeaker.get(roomId) as { agentId: string } | undefined;
+      const pick = (from: Candidate[]) => pickAgent({ role: 'planner', size: null, builder: null, assignedTo: last?.agentId }, from).agentId;
+      // Without a planner, anyone can answer a question.
+      const id = pick(known) ?? pick(known.map((agent) => ({ ...agent, roles: ['planner'] })));
+      return id === null ? null : rooms.agent(id);
     },
     claim(agentId, taskId) {
       return db.tx(() => {

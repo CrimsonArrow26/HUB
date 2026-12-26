@@ -26,7 +26,7 @@ const NONE: Suggestions = { options: [], first: -1, usage: null };
 export function suggest(typed: string, state: RoomState, products: Product[] = []): Suggestions {
   if (typed.includes('\n')) return NONE;
   if (/^@\S*$/.test(typed)) {
-    const names = [...agentsIn(state), { label: 'all', about: 'The whole room. Wakes nobody' }];
+    const names = [...agentsIn(state), { label: 'all', about: 'Every agent answers' }];
     return choose(names, typed.slice(1), (label) => `@${label} `, true);
   }
   if (/^\/\S*$/.test(typed)) return { ...NONE, options: findCommands(typed.slice(1).toLowerCase()), first: 0 };

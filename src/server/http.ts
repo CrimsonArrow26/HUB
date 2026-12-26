@@ -69,7 +69,7 @@ const agentChanges = z
   .strictObject(modelSettings)
   .refine((changes) => Object.keys(changes).length > 0, 'Give a model, an effort or a level.');
 const assignment = z.strictObject({ agentId: z.string() });
-const newMessage = z.strictObject({ to: z.string(), text: z.string(), taskId: z.string().optional() });
+const newMessage = z.strictObject({ to: z.string(), text: z.string(), taskId: z.string().optional(), ask: z.enum(['one', 'all']).optional() });
 const newTask = z.strictObject({
   title: z.string(), detail: z.string(), size: z.enum(sizes).optional(), dependsOn: z.array(z.string()).optional(),
 });
@@ -273,10 +273,22 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
         return { agent };
       });
     });
-    app.post<WithId>('/api/rooms/:id/messages', ({ params: { id }, body }, reply) => {
-      const { to, text, taskId } = parseInput(newMessage, body);
-      const message = messages.send({ roomId: id, from: 'user', to: recipientId(rooms, id, to), text, taskId });
-      return reply.code(201).send({ message });
+    /** With `ask`, the message starts the room if needed, and one agent or all of them answer a message to everyone. */
+    app.post<WithId>('/api/rooms/:id/messages', async ({ params: { id }, body }, reply) => {
+      const { to, text, taskId, ask } = parseInput(newMessage, body);
+      const recipient = recipientId(rooms, id, to);
+      const hubAgents = () => rooms.agents(id).filter(({ mode, status }) => mode === 'hub' && status !== 'stopped');
+      const isForHub = hubAgents().some((agent) => recipient === 'all' || agent.id === recipient);
+      // First, so that a folder that can't be opened refuses the message instead of leaving it unanswered.
+      const started = ask && isForHub && !folder.isOpen(id) ? await folder.open(id) : undefined;
+      const sent = db.tx(() => {
+        const able = hubAgents().filter(({ status, limitedUntil }) => (status === 'idle' || status === 'working') && limitedUntil === null);
+        const one = ask === 'one' && recipient === 'all' ? tasks.speaker(id) : null;
+        const answering = !ask ? [] : recipient !== 'all' ? able.filter((agent) => agent.id === recipient) : ask === 'all' ? able : one ? [one] : [];
+        const wake = recipient === 'all' ? answering.map((agent) => agent.id) : [];
+        return { message: messages.send({ roomId: id, from: 'user', to: recipient, text, taskId, wake }), answering: answering.map(({ name }) => name) };
+      });
+      return reply.code(201).send({ ...sent, ...(started && { started: { branch: started.branch, startBranch: started.startBranch } }) });
     });
     app.post<WithId>('/api/rooms/:id/tasks', ({ params: { id }, body }, reply) => {
       const task = tasks.create({ roomId: id, ...parseInput(newTask, body), createdBy: 'user' });

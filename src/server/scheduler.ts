@@ -102,8 +102,6 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
   const retryAt = new Map<string, number>();
   /** Turns that ended without handing on the task, for one claim of it. */
   const unfinished = new Map<string, { claim: string; count: number }>();
-  /** Agents whose owner was told that they can't answer without a task. */
-  const toldStuck = new Set<string>();
   const roomsToCheck = new Set<string>();
   let isOn = false;
   let checking: NodeJS.Immediate | undefined;
@@ -205,31 +203,32 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
     if (folderTurn !== undefined) {
       const { taskId } = folder.holder(roomId)!;
       task = choices.find(({ id }) => id === taskId);
-      if (!task) {
+      if (!task && (taskId !== null || !ready.ownPermissions || !isWoken())) {
         await giveBack(agentId);
         folderTurn = undefined;
       }
     }
     // Work that needs no folder comes first, because it holds nobody up.
     task ??= choices.find((choice) => !needsFolder(choice));
-    if (!task) {
+    if (!task && folderTurn === undefined) {
       // An agent that can't be stopped from editing needs the folder even to answer a question.
-      const wanted = choices[0] ?? (ready.ownPermissions ? taskToAnswerWith(agentId, roomId) : undefined);
-      if (wanted) {
+      const wanted = choices[0]?.id ?? (ready.ownPermissions ? null : undefined);
+      if (wanted !== undefined) {
         if (!folder.waiting(roomId).some((entry) => entry.agentId === agentId)) {
-          const taken = await folder.take(agentId, wanted.id);
+          const taken = await folder.take(agentId, wanted);
           if ('turn' in taken) folderTurn = taken.turn;
         } else {
           folderTurn = holding(agentId);
         }
-        if (folderTurn !== undefined && choices.includes(wanted)) task = wanted;
+        // It may have asked earlier, for something else.
+        if (folderTurn !== undefined) task = choices.find(({ id }) => id === folder.holder(roomId)?.taskId);
       }
     }
-    if (ready.ownPermissions && folderTurn === undefined) {
-      if (choices.length === 0) tellStuck(agent);
+    if (ready.ownPermissions && folderTurn === undefined) return null;
+    if (!task && !isWoken()) {
+      if (folderTurn !== undefined) await giveBack(agentId);
       return null;
     }
-    if (!task && !isWoken()) return null;
     if (folderTurn === undefined && folder.waiting(roomId).some((entry) => entry.agentId === agentId)) {
       // It can't use the folder during this turn, so it asks again afterwards instead of holding up the others.
       await folder.release(agentId);
@@ -253,19 +252,6 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
     return holder?.agentId === agentId && !holder.ending ? holder.turn : undefined;
   }
 
-  function taskToAnswerWith(agentId: string, roomId: string): Task | undefined {
-    const about = messages.pending(agentId).findLast(({ direct, taskId }) => direct && taskId !== null)?.taskId;
-    const isUsable = (task: Task) => !['done', 'blocked', 'cancelled'].includes(task.status) && task.holderId === null;
-    return tasks.list(roomId).find((task) => task.id === about && isUsable(task));
-  }
-
-  function tellStuck({ id, roomId, name }: Agent): void {
-    if (toldStuck.has(id)) return;
-    toldStuck.add(id);
-    const text = `${name} has a message but can't read it yet. It has its own permissions, so it only runs while it has the project folder, and that needs a task.`;
-    messages.send({ roomId, from: 'hub', to: 'user', text });
-  }
-
   // --- One turn ---
 
   async function play(run: Run, start: Start): Promise<void> {
@@ -281,7 +267,7 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
     let result: TurnResult;
     try {
       result = await adapter.runTurn({
-        agentId, sessionId, prompt, cwd: rooms.get(roomId).projectPath, access: turn.folderTurn === undefined ? 'read' : 'write',
+        agentId, sessionId, prompt, cwd: rooms.get(roomId).projectPath, access: task && turn.folderTurn !== undefined ? 'write' : 'read',
         model: agent.model ?? undefined, effort: effortFor(agent.effort, task?.size ?? null),
         hubUrl: options.hubUrl(), token: tokenOf(agentId), signal: run.stop.signal,
         onEvent: (event) => {
@@ -321,7 +307,7 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
       }
       const { text, messageThrough } = buildPrompt({
         agent: rooms.agent(agentId), room, agents: rooms.agents(roomId), messages: messages.pending(agentId), task,
-        canEdit: folderTurn !== undefined, isReminder: reminder,
+        canEdit: task !== undefined && folderTurn !== undefined, isReminder: reminder,
       });
       const turn = { id: newId(), folderTurn, startedAt: now(), timeoutMs: room.turnTimeoutMs, messageThrough };
       countTurn.run(roomId);
@@ -330,7 +316,6 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
       tasks.renew(agentId);
       announce(turn.id);
       run.turn = turn;
-      toldStuck.delete(agentId);
       const { sessionId } = selectSession.get(agentId) as { sessionId: string | null };
       return { prompt: text, task, sessionId: sessionId ?? undefined };
     });

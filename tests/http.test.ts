@@ -9,7 +9,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { openDb } from '../src/server/db.ts';
 import { startHub } from '../src/server/main.ts';
 import type { HubEvent } from '../src/shared/types.ts';
-import { tempDir, tempProject, testServer } from './helpers.ts';
+import { gitProject, tempDir, tempProject, testServer } from './helpers.ts';
 
 type Reply = { status: number; headers: IncomingHttpHeaders; text: string };
 
@@ -168,6 +168,32 @@ test('unexpected failure is logged but not shown', async () => {
   const reply = await api('POST', `/api/rooms/${room}/messages`, { to: 'all', text: 'hi' });
   expect(reply).toEqual({ status: 500, body: { error: 'internal', message: 'Something went wrong in the hub.' } });
   expect(log).toHaveBeenCalledOnce();
+});
+
+test('a message starts the room and says who answers', async () => {
+  const { api, rooms } = await testServer();
+  const { body } = await api('POST', '/api/rooms', { name: 'Blog', projectPath: gitProject(tempDir()).project });
+  const id: string = body.room.id;
+  const ask = (to: string, who?: string) => api('POST', `/api/rooms/${id}/messages`, { to, text: 'What is this?', ...(who && { ask: who }) });
+  expect((await ask('all', 'one')).body).toMatchObject({ answering: [] });
+  expect((await api('GET', `/api/rooms/${id}`)).body.folder.isOpen).toBe(false);
+
+  const add = (name: string, roles: ('planner' | 'builder')[]) => rooms.addAgent({ roomId: id, name, platform: 'fake', roles, mode: 'hub' }).id;
+  const [, bob] = [add('Ann', ['builder']), add('Bob', ['planner'])];
+  expect((await ask('all')).body).toMatchObject({ answering: [] });
+  const first = (await ask('all', 'one')).body;
+  expect(first).toMatchObject({ answering: ['Bob'], started: { branch: expect.any(String), startBranch: expect.any(String) } });
+  expect((await ask('all', 'all')).body).toMatchObject({ answering: ['Ann', 'Bob'] });
+  expect((await ask('Ann', 'one')).body.answering).toEqual(['Ann']);
+  // Without a planner that can work, someone else answers.
+  rooms.setAgentStatus(bob, 'paused', 'Paused by you');
+  expect((await ask('all', 'one')).body.answering).toEqual(['Ann']);
+
+  // A folder that can't be opened refuses the message, so nothing waits unanswered.
+  const plain = (await api('POST', '/api/rooms', { name: 'Plain', projectPath: tempDir() })).body.room.id;
+  rooms.addAgent({ roomId: plain, name: 'Ann', platform: 'fake', roles: ['planner'], mode: 'hub' });
+  expect((await api('POST', `/api/rooms/${plain}/messages`, { to: 'all', text: 'hi', ask: 'one' })).status).toBeGreaterThanOrEqual(400);
+  expect((await api('GET', `/api/rooms/${plain}`)).body.messages).toEqual([]);
 });
 
 test('owner runs a room over HTTP', async () => {

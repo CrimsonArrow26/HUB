@@ -78,8 +78,8 @@ export type Message = {
   createdAt: number;
 };
 
-/** Only direct messages wake an agent. */
-export type PendingMessage = Message & { direct: boolean };
+/** `direct` means it was sent to this agent, or to the room with this agent chosen to answer. Only those wake it. */
+export type PendingMessage = Message & { direct: boolean; /** Other agents must answer it too. */ isShared?: true };
 
 export type Task = {
   id: string;
@@ -209,7 +209,8 @@ export type HookChange = {
   id: string;
   roomId: string;
   agentId: string;
-  taskId: string;
+  /** Null if the agent was only answering a message. */
+  taskId: string | null;
   /** `text` is the exact change as lines with '+' and '-'. */
   files: { path: string; kind: 'added' | 'changed' | 'deleted'; text: string }[];
   /** Why it can't be kept, or null. */

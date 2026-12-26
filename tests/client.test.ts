@@ -29,7 +29,7 @@ async function setup() {
 
 test('what the owner types does the work', async () => {
   const { type, settle, addAgent, room, rooms, tasks, messages, opened, client, url } = await setup();
-  expect((await type('Hello')).lines).toEqual(['No agent reads this yet. Add one with /add <agent>.']);
+  expect((await type('Hello')).lines).toEqual(['Nobody can answer yet. Add an agent with /add <agent>, then send this again.']);
   const bo = addAgent('bo', ['planner']);
   const rae = addAgent('rae', ['planner', 'reviewer'], room, 'light');
   await settle();

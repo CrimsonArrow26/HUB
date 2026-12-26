@@ -78,8 +78,9 @@ async function main(args: string[]): Promise<number> {
       if (!api) return fail('The hub is not running. "hub" starts it.');
       const room = findRoom((await api.status()).rooms, process.cwd());
       if (!room) return fail('There is no room for this folder. "hub" makes one.');
-      await api.send(room.id, to.replace(/^@/, ''), text.join(' '));
-      return say('Sent.');
+      const name = to.replace(/^@/, '');
+      const { answering } = await api.send(room.id, name, text.join(' '), name.toLowerCase() === 'all' ? 'all' : 'one');
+      return say(answering.length > 0 ? `Sent to ${answering.join(', ')}.` : 'Sent, but no agent can answer it now. "hub" shows why.');
     }
     case 'stop': {
       const api = await findHub(config);

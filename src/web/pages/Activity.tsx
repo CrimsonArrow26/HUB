@@ -78,20 +78,26 @@ export function Activity({ api, state }: RoomProps) {
 function Composer({ api, state }: Pick<RoomProps, 'api' | 'state'>) {
   const { room, agents } = state;
   const [text, setText, clear] = useDraft(`message-${room.id}`);
-  const [to, setTo] = useState('all');
+  const [to, setTo] = useState('one');
   const { run, isBusy, problem, clear: clearProblem } = useAction();
   const reachable = agents.filter(({ status }) => status !== 'stopped');
   const target = reachable.find(({ id }) => id === to);
 
+  const isAnswered = agents.some(({ mode, status }) => mode === 'hub' && status !== 'stopped');
+  const hint = target?.mode === 'joined' ? `${target.name} is a session you opened, so it reads this when you prompt it.`
+    : !isAnswered ? 'Nobody can answer yet. Add an agent first.'
+    : `${target ? `${target.name} answers` : to === 'all' ? 'Every agent answers' : 'One agent answers, and the others can read it'}. Enter sends, Shift+Enter starts a new line.`;
+
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (text.trim()) void run(() => api.send(room.id, target?.name ?? 'all', text.trim()).then(clear));
+    if (text.trim()) void run(() => api.send(room.id, target?.name ?? 'all', text.trim(), to === 'all' ? 'all' : 'one').then(clear));
   }
   return (
     <form className="composer" onSubmit={submit}>
       <label className="to">Send to
-        <select value={target ? to : 'all'} onChange={(event) => setTo(event.target.value)}>
-          <option value="all">The whole room</option>
+        <select value={target || to === 'all' ? to : 'one'} onChange={(event) => setTo(event.target.value)}>
+          <option value="one">The best free agent</option>
+          <option value="all">Every agent</option>
           {reachable.map(({ id, name, status }) => <option key={id} value={id}>{name} ({statusWords[status].toLowerCase()})</option>)}
         </select>
       </label>
@@ -104,7 +110,7 @@ function Composer({ api, state }: Pick<RoomProps, 'api' | 'state'>) {
       </label>
       <Button type="submit" kind={waitingCount(state) ? 'plain' : 'primary'} isBusy={isBusy}>Send message</Button>
       <p className="meta wide">
-        {!target ? 'Everyone can read this, but it wakes nobody. Choose an agent to get an answer.' : target.status === 'away' ? `${target.name} is away and reads this when you prompt it.` : `This wakes ${target.name}. Enter sends, Shift+Enter starts a new line.`}
+        {hint}
       </p>
       <Problem text={problem} />
     </form>

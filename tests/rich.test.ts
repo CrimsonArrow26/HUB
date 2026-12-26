@@ -67,7 +67,7 @@ test('nothing an agent writes is hidden or acts on the terminal', () => {
 
 test('words meant for PowerShell are not sent to the room', async () => {
   const sent: string[] = [];
-  const context = { api: { send: async (_room: string, _to: string, text: string) => void sent.push(text) } as unknown as Api, state: { room: { id: 'r' }, agents: [] } as unknown as RoomState, now: 0, openLink() {} };
+  const context = { api: { send: async (_room: string, _to: string, text: string) => (sent.push(text), { answering: [] }) } as unknown as Api, state: { room: { id: 'r' }, agents: [] } as unknown as RoomState, now: 0, openLink() {} };
   expect(await runInput('exit', context)).toEqual({ quit: true });
   await expect(runInput('hub stop', context)).rejects.toThrow('/quit first');
   await runInput('hub stop is slow', context);

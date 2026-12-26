@@ -27,7 +27,7 @@ All agents work in the project folder itself, on a branch called `hub/<room>`. O
 |---|---|
 | Claude, Codex, Antigravity | Started with no way to edit files |
 | ACP, **Hub-controlled** or **Asks first** | Edits and commands are refused when it asks |
-| **Own permissions**, started by the hub | Not started until it has the turn |
+| **Own permissions**, started by the hub | Not started until it has the turn, also to answer a message. For that it needs no task, and is told to change nothing |
 | A session you opened | Told to wait. The hub can't stop it, but it notices changed files |
 
 **Moving from one turn to the next**

@@ -193,6 +193,25 @@ describe.concurrent('turns', () => {
     });
   });
 
+  test('an agent can have the folder to answer a message, without a task', async (t) => {
+    const s = setup(t);
+    const { folder, room, ann, bob, task } = s;
+    await folder.open(room);
+    expect(await folder.take(ann, null)).toEqual({ turn: 1 });
+    await folder.take(bob, task);
+    expect(s.turnFile()).toMatchObject({ holder: { agent: 'Ann', task: null, title: 'answering a message' } });
+    // It keeps the folder for as long as it is answering.
+    s.rooms.setAgentStatus(ann, 'working');
+    s.clock.now += TEN_MINUTES;
+    await folder.expire();
+    expect(folder.holder(room)?.agentId).toBe(ann);
+    write(s.project, { 'b.txt': 'by mistake\n' });
+    s.rooms.setAgentStatus(ann, 'idle');
+    await folder.expire();
+    expect(folder.holder(room)?.agentId).toBe(bob);
+    expect((await s.g('log', '-1', '--format=%s|%b')).trim()).toBe('Changes by Ann while answering a message|Hub-Turn: 1');
+  });
+
   test('order function chooses who is next, and counts passes', async (t) => {
     const s = setup(t, { options: { order: nextTurn } });
     const cat = s.addAgent('Cat', s.room);

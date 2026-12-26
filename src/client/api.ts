@@ -11,8 +11,15 @@ export type Run = {
 };
 export type FolderState = {
   isOpen: boolean;
-  holder: { turn: number; agentId: string; taskId: string } | null;
-  waiting: { agentId: string; taskId: string; since: number }[];
+  holder: { turn: number; agentId: string; taskId: string | null } | null;
+  waiting: { agentId: string; taskId: string | null; since: number }[];
+};
+export type Sent = {
+  message: Message;
+  /** Names of the agents that answer. */
+  answering: string[];
+  /** Set if the message started the room. */
+  started?: { branch: string; startBranch: string };
 };
 export type TurnOutput = { turnId: string; agentId: string; kind: 'text' | 'tool' | 'error'; text: string };
 export type RoomSnapshot = {
@@ -81,7 +88,8 @@ export function createApi({ url, token }: { url: string; token: string }) {
     notes: (id: string, file: NoteFile) => get<{ notes: Note[]; problem: string | null }>(`/api/rooms/${at(id)}/notes/${file}`),
     noteSettings: (id: string) => get<{ stayHere: boolean }>(`/api/rooms/${at(id)}/note-settings`),
     setNoteSettings: (id: string, stayHere: boolean) => post<{ stayHere: boolean }>(`/api/rooms/${at(id)}/note-settings`, { stayHere }),
-    send: (id: string, to: string, text: string) => post<{ message: Message }>(`/api/rooms/${at(id)}/messages`, { to, text }),
+    /** With `ask`, starts the room if needed, and one agent or all of them answer a message to the whole room. */
+    send: (id: string, to: string, text: string, ask?: 'one' | 'all') => post<Sent>(`/api/rooms/${at(id)}/messages`, { to, text, ...(ask && { ask }) }),
     addTask: (id: string, task: { title: string; detail: string; size?: Size }) => post<{ task: Task }>(`/api/rooms/${at(id)}/tasks`, task),
     addAgent: (id: string, agent: { name: string; platform: string; roles: Role[]; mode: Agent['mode'] } & ModelChanges) =>
       post<{ agent: Agent; join: JoinSteps | null }>(`/api/rooms/${at(id)}/agents`, agent),

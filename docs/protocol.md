@@ -115,7 +115,8 @@ Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.u
 - `GET /api/rooms/:id` returns the room, agents, tasks, last 100 messages, `usage` and `seq`. In `usage`, `limits: null` means not reported. Connect to `/ws?room=<id>&after=<seq>` for everything later, one event per frame.
 - `POST /api/agents/:id` takes `{ model?, effort?, level? }`; null leaves the model or effort to the product. `POST /api/tasks/:id/assign` takes `{ agentId }`.
 - A room's `folder` says whether it was started, who has it and who waits. `approvals` are the commands waiting for you, `runs` the latest commands, `allowed` those you always allow.
-- `POST /api/rooms/:id/start`, `/close`, `/keep`, `/merge` (`{ evenIfUnfinished? }`) and `/forget-command` (`{ command }`). No agent starts before `/start`.
+- `POST /api/rooms/:id/start`, `/close`, `/keep`, `/merge` (`{ evenIfUnfinished? }`) and `/forget-command` (`{ command }`). No agent starts before `/start`, or a message with `ask`.
+- `POST /api/rooms/:id/messages` (`{ to, text, taskId?, ask? }`) sends as the owner. With `ask`, it starts the room if needed, and one agent (`one`) or every agent (`all`) must answer a message to `all`. Returns `message`, `answering` (names) and `started` if it did. If the folder can't be opened, nothing is sent.
 - `POST /api/agents/:id/pause` (`{ reason? }`), `/stop` and `/resume`.
 - `POST /api/approvals/:id` takes `{ decision: 'approve' | 'deny', always?, reason? }`.
 - `hookChanges` in a room are changes to files that can start programs which wait for you (`pending`) or for the folder (`keeping`). `POST /api/hook-changes/:id` takes `{ decision: 'keep' | 'discard', reason? }`; a reason is sent to the agent.
