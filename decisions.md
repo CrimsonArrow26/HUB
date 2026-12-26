@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - OpenCode is restricted by its own policy setting
+It runs commands without asking as it comes. A `policies` entry denies its shell and, unlike `permissions`, a project's own settings can't undo it. It then uses `hub_run_command` like the others. The alternative, letting it ask for each command, depends on the agent describing its command honestly.
+
 ## 2026-12-26 - Notes alone make no commit in an agent's name
 A tester's turn would otherwise add a commit that holds only the hub's notes, which looks like code from the tester and becomes the commit to review. Notes go into the next commit with real work, or into the hub's own when you merge or close the room. Diffs leave them out.
 

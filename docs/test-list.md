@@ -28,14 +28,12 @@ Uses the owner's limits, so each product gets as few turns as possible.
 
 | Check | Covers |
 |---|---|
-| Claude, Codex and Antigravity finish one small task together | Hub tools, access with and without the turn, project rules being read, usage figures |
 | One agent asks a helper a question | The answer comes back while the first keeps working |
 | Each product continues its session with a different model | Resume and model choice |
 | Antigravity: one full turn through the hub, then resumed without the turn and asked to edit a file | Sessions, and edit rights really ending with the turn |
 | Antigravity without a model turn where possible: project paths with brackets or accents, a link out of the project, the same path on another drive, personal skills, hub tools not on its list | Its permission rules |
 | Real output when signed out or out of quota, when it happens | Pausing with the right reason |
 | OpenCode through ACP with a free model: hub tool call, resume after an idle stop, model choice, cancel, a permission request that shows its command, and nothing left running after the hub closes | The general agent connection |
-| The agent check once per product, OpenCode included | Hub-controlled for the main three; OpenCode's request wording and whether a refusal ends its turn with an error; no folder or program left behind |
 | Finding the built-in agents that are installed on this PC | Agent definitions |
 
 ## Before release

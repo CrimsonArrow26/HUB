@@ -48,5 +48,5 @@ Read `docs/agents.md` first. Comes after Phase 3 because permission requests nee
 ### Task 5: live check
 The owner approved installing the OpenCode CLI for this. Download the official release named in the ACP registry into `%LOCALAPPDATA%\agent-hub\tools`, check its SHA-256 against the registry, and change no global settings or PATH.
 
-- [ ] Run the check on OpenCode with a free model, in a sample project with nothing private in it.
-- [ ] Three agents from different companies, one of them through ACP, finish a task together.
+- [x] Run the check on OpenCode with a free model, in a sample project with nothing private in it.
+- [x] Three agents from different companies, one of them through ACP, finish a task together.

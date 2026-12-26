@@ -96,4 +96,4 @@ The adapter interface is the one in `docs/protocol.md`. Nothing outside `adapter
 - [x] Codex: `newest codex.exe is found again after its folder changes`
 
 ### Task 5: live check
-- [ ] In a sample repo, Claude and Codex exchange messages and finish one small task. Record turns, time and problems in `progress.md`.
+- [x] In a sample repo, Claude and Codex exchange messages and finish one small task. Record turns, time and problems in `progress.md`.

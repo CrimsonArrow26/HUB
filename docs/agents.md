@@ -47,6 +47,27 @@ ACP says an agent *may* ask permission before running something, so asking isn't
 - Permission requests from ACP agents go through the same command rules as `hub_run_command`. The hub only ever answers "allow once" or "reject", never "always allow", so the agent can't remember an approval.
 - The label belongs to one agent version and one definition. If either changes, it drops to **Own permissions** until checked again.
 
+## OpenCode setup
+
+As it comes, OpenCode 2 runs commands without asking. To make it Hub-controlled, give it a settings folder of its own: set `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` under `env` in its definition. Then, with the same variables set:
+
+1. Run `opencode service set disabled true`, or its background service stays after the hub closes.
+2. Save this as `opencode/opencode.json` in the `XDG_CONFIG_HOME` folder:
+
+```json
+{
+  "update": "disable",
+  "policies": [{ "action": "tool.use", "resource": "shell:*", "effect": "deny" }],
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "deny" },
+    { "action": "edit", "resource": "*", "effect": "ask" },
+    { "action": "external_directory", "resource": "*", "effect": "deny" }
+  ]
+}
+```
+
+3. Run the agent check again.
+
 ## Agent check
 
 `hub check <agent>` runs in a throwaway folder and uses a few short model turns:

@@ -199,6 +199,8 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services): Fast
         tasks.route(params.id);
         return { agent, token };
       });
+      // Its limits should be on screen before it starts. Trouble is reported by the usage module.
+      void usage.poll();
       return reply.code(201).send(added);
     });
     app.post<WithId>('/api/agents/:id', ({ params: { id }, body }) => {

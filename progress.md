@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 06:15 - First run with real agents (Phases 2 and 4)
+- **Asked:** a hub that works with any agent
+- **Changed:** `src/server/http.ts` asks for usage when an agent is added; docs. OpenCode 2.6.7 installed in Agent Hub's own folder. Report: `reports/15-live-run.md`
+- **Checked:** agent check on Claude, Codex, Antigravity and OpenCode; two real tasks from plan to done, four turns each; build passes. Automated tests not run again
+- **Problems:** OpenCode runs commands without asking unless set up as in `docs/agents.md`
+- **Next:** phase 5
+
 ## 2026-12-26 06:06 - Everything connected (Phases 2 to 4)
 - **Asked:** complete the project, with a report, commit and push for each piece
 - **Changed:** new `src/server/services.ts` and `tests/hub.test.ts`; `mcp.ts`, `http.ts`, `main.ts`, `folder.ts`, `tasks.ts`, `scheduler.ts`; test helpers and settings; docs. Report: `reports/14-everything-connected.md`
