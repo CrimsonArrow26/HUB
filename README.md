@@ -47,6 +47,8 @@ Closing the window leaves the agents working. `hub stop` stops the hub. Your bra
 
 **Keep tool files out of Git's sight.** Some tools write into the project while they work, for example a Claude Code hook that keeps a file in `.claude/`. The hub sees that as an outside change and pauses the room. Add such files to `.gitignore`.
 
+**Ask for a hook.** Type, for example, `@claude add a hook that formats code after each edit`. When the turn ends, the hub takes the change out of the folder and shows you the exact text. **Keep change** puts it in place and commits it as that agent; **Discard change** leaves it out. You are asked about every change an agent makes to `.claude`, `.codex`, `.agents`, `.vscode`, `.mcp.json` and similar, because they can start programs in tools you open in the project. Agents the hub starts don't run project hooks.
+
 ### Settings
 
 | Variable | Meaning | Default |
@@ -87,7 +89,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 767 of 767 pass |
+| Automated tests, with fake agents | 783 of 783 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |
@@ -101,6 +103,7 @@ These were small tasks in a sample project. Large projects, long sessions and ru
 - **It is not a sandbox.** `npm test` and `npm run build` run code the agents wrote, with your permissions.
 - Agents work in your real project folder. Tracked files can be restored from Git; files that Git ignores can't.
 - Files an approved command leaves behind become part of the commit, unless Git ignores them.
+- A hook you keep runs without asking from then on. The hub doesn't notice when an agent later changes a script elsewhere in the project that a hook starts.
 - Agents labelled **Own permissions**, and every session you opened yourself, can run commands without asking the hub.
 - What agents read goes to their model provider, as it does without the hub.
 - Any program running as your Windows user can read the hub's keys.

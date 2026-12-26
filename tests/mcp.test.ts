@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -63,11 +63,18 @@ test('real MCP client completes create, claim, plan, submit, review and test', a
   // A refused call must not hand on the folder.
   expect((await bo.call('hub_submit_work', { taskId, lease: 1, summary: 'Done' })).text).toMatch(/^stale_lease/);
   expect((await bo.call('hub_get_room')).data.projectFolder).toMatch(/^Yours/);
+  const hook = { taskId, lease: 2, path: '.claude\\settings.json', content: '{"hooks":{}}' };
+  expect((await bo.call('hub_propose_hook', { ...hook, lease: 1 })).text).toMatch(/^stale_lease/);
+  for (const path of ['src/a.ts', '../.claude/settings.json', '.claude/settings.json.', '.claude/a:b', 'C:/x/.mcp.json', '.git/.claude/x.json']) {
+    expect((await bo.call('hub_propose_hook', { ...hook, path })).text, path).toMatch(/^invalid/);
+  }
+  expect((await bo.call('hub_propose_hook', hook)).data).toMatchObject({ path: hook.path });
+  expect(existsSync(path.join(project, '.claude'))).toBe(false);
   const { commit } = (await bo.call('hub_submit_work', { taskId, lease: 2, summary: 'Done' })).data;
   expect(commit).toMatch(/^[0-9a-f]{40}$/);
 
   const review = (await rae.call('hub_claim_task', { taskId })).data;
-  expect(review).toMatchObject({ lease: 3, task: { builder: 'bo', commit, summary: 'Done' }, canChangeFiles: false });
+  expect(review).toMatchObject({ lease: 3, task: { builder: 'bo', commit, summary: expect.stringMatching(/^Done\n\nNote from the hub: .*\.claude\/settings\.json$/) }, canChangeFiles: false });
   const diff = (await rae.call('hub_read_diff', { taskId })).data;
   expect(diff).toMatchObject({ commits: [{ commit, by: 'bo', summary: 'Done' }], diff: expect.stringContaining('+total') });
   expect((await rae.call('hub_finish_check', { taskId, lease: 3, verdict: 'changes', notes: 'Round it' })).data).toEqual({ status: 'ready' });
@@ -99,7 +106,7 @@ test('tools are described to any client', async () => {
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name)).toEqual([
     'hub_get_room', 'hub_send_message', 'hub_check_inbox', 'hub_create_task', 'hub_claim_task', 'hub_submit_plan',
-    'hub_ask_helper', 'hub_submit_work', 'hub_finish_check', 'hub_return_to_planner', 'hub_block_task', 'hub_add_note',
+    'hub_ask_helper', 'hub_submit_work', 'hub_finish_check', 'hub_return_to_planner', 'hub_block_task', 'hub_propose_hook', 'hub_add_note',
     'hub_list_files', 'hub_read_file', 'hub_search_files', 'hub_read_diff', 'hub_run_command', 'hub_read_run', 'hub_stop_run',
   ]);
   for (const { name, description, inputSchema } of tools) {
@@ -286,6 +293,7 @@ test('agent cannot see or affect another room', async () => {
     ['hub_finish_check', { taskId, lease: 1, verdict: 'pass', notes: '' }],
     ['hub_return_to_planner', { taskId, lease: 1, reason: text }],
     ['hub_block_task', { taskId, lease: 1, reason: text }],
+    ['hub_propose_hook', { taskId, lease: 1, path: '.mcp.json', content: text }],
   ] as const) {
     expect((await spy.call(tool, input)).text, tool).toMatch(/^not_found: /);
   }

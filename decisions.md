@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - A hook an agent writes waits for one click
+The owner wants to be able to ask an agent for a hook. The hub can't tell whether a hook is the one that was asked for, so it shows the exact change instead of allowing it by itself. Blocking hooks completely was the alternative; it would also stop the useful ones. These changes have their own table, because command approvals end with the turn and with the hub, and these must outlive both.
+
 ## 2026-12-26 - An approval that waits during a crash is closed
 The plan was to keep it open. The agent that asked is gone by then, so approving it would run a command nobody waits for. The agent is told and asks again if it still needs it.
 

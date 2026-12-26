@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 11:40 - Approval for hooks
+- **Asked:** a hook requested from the hub should need the owner's approval
+- **Changed:** `src/server/tool-files.ts` (new) finds files that can start programs; `folder.ts` takes changes to them out at the end of a turn and puts kept ones in place; new table `hook_changes`, tool `hub_propose_hook`, API, cards in both interfaces, tests and docs. Report: `reports/21-hook-approval.md`
+- **Checked:** build passes; full test run 783 of 783; the real Claude proposed a hook and it was kept in the browser
+- **Problems:** Claude can't write its own settings when the hub runs it, so the new tool was needed. An earlier full run had one timeout in `tests/tasks.test.ts` on a busy PC; that test now uses smaller rooms with the same cases
+- **Next:** live requests for a hook to Codex, Antigravity and OpenCode; whether kept hooks should also run for agents the hub starts
+
 ## 2026-12-26 07:19 - Final run, review and README (Phase 8)
 - **Asked:** complete the project, with a report, commit and push for each piece
 - **Changed:** `README.md`; fixes in `src/cli/`, `src/client/`, `src/server/`, `src/web/pages/`; tests; docs. Report: `reports/20-final-run.md`

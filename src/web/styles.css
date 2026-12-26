@@ -149,6 +149,8 @@ summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-size: 0.875re
 .composer .wide { flex-basis: 100%; }
 .approval { display: grid; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--accent); border-radius: 4px; }
 .approval + .approval { margin-top: 8px; }
+.hook-file { display: grid; gap: 8px; min-width: 0; }
+.hook-file h3 { font-weight: 500; overflow-wrap: anywhere; }
 .approval form { display: grid; gap: 12px; }
 
 /* Tasks */

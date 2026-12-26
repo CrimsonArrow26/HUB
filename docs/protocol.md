@@ -19,6 +19,7 @@ MCP tools. The `hub_` prefix keeps them apart from built-in tools: Codex and Ant
 | `hub_submit_work` | `taskId`, `lease`, `summary` | `commit` |
 | `hub_finish_check` | `taskId`, `lease`, `verdict: pass\|changes`, `notes` | new status |
 | `hub_block_task` | `taskId`, `lease`, `reason` | new status |
+| `hub_propose_hook` | `taskId`, `lease`, `path`, `content` | the path; the change waits for you |
 | `hub_add_note` | `file: decisions\|risks\|questions\|findings`, `title`, `text`, `taskId?` | the entry as written, and a warning if it isn't in the file yet |
 | `hub_read_diff` | `taskId` | the task's committed changes |
 | `hub_list_files` | `path?` | files in the project, without git-ignored ones |
@@ -57,7 +58,7 @@ type TurnResult =
 
 Adapters are chosen by an agent definition's `connect` value; see [agents.md](agents.md). A platform is an open text id, not a fixed list. Join instructions come from the definition, not the adapter.
 
-Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals, allowed_commands, turns, folders, folder_turns, notes, note_files, usage, agent_usage, owner_notices, helper_questions, agent_checks, agent_confirmations, events`.
+Tables: `rooms, agents, messages, deliveries, tasks, runs, run_output, approvals, allowed_commands, turns, folders, folder_turns, notes, note_files, usage, agent_usage, owner_notices, helper_questions, agent_checks, agent_confirmations, hook_changes, events`.
 
 ## Task transitions
 
@@ -106,7 +107,7 @@ A refused request has a code and a message its sender can act on. Anything else 
 
 ## Events
 
-Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.updated`, `message.created`, `task.updated`, `turn.updated`, `turn.output`, `folder_turn.updated`, `note.added`, `usage.updated`, `run.created`, `run.output`, `run.updated`, `approval.updated`. A client connects with `?after=<seq>` and receives everything later, then live events. `room`, `agent`, `task` and `message` events carry the whole record after the change, as `data.room` and so on. `note.added` carries `data.note`; `usage.updated` carries `data.usage`, the room's whole list. `folder_turn.updated` carries `data.isOpen` (agents have started), `data.holder` (the turn or null), `data.waiting` and, when a turn ended, `data.ended` with `turn`, `commit` and `leftOut`. `agent.updated` is also sent when an agent reaches or leaves a usage limit. Renewing a lease, acknowledging messages and counting messages without progress write no event of their own. `run.output` carries only byte offsets; clients fetch the text, so output is not stored twice.
+Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.updated`, `message.created`, `task.updated`, `turn.updated`, `turn.output`, `folder_turn.updated`, `note.added`, `usage.updated`, `run.created`, `run.output`, `run.updated`, `approval.updated`, `hook_change.updated`. A client connects with `?after=<seq>` and receives everything later, then live events. `room`, `agent`, `task` and `message` events carry the whole record after the change, as `data.room` and so on. `note.added` carries `data.note`; `usage.updated` carries `data.usage`, the room's whole list. `folder_turn.updated` carries `data.isOpen` (agents have started), `data.holder` (the turn or null), `data.waiting` and, when a turn ended, `data.ended` with `turn`, `commit` and `leftOut`. `agent.updated` is also sent when an agent reaches or leaves a usage limit. Renewing a lease, acknowledging messages and counting messages without progress write no event of their own. `run.output` carries only byte offsets; clients fetch the text, so output is not stored twice.
 
 ## HTTP and WebSocket
 
@@ -117,6 +118,7 @@ Each event is `{ seq, roomId, type, at, data }`. Types: `room.updated`, `agent.u
 - `POST /api/rooms/:id/start`, `/close`, `/keep`, `/merge` (`{ evenIfUnfinished? }`) and `/forget-command` (`{ command }`). No agent starts before `/start`.
 - `POST /api/agents/:id/pause` (`{ reason? }`), `/stop` and `/resume`.
 - `POST /api/approvals/:id` takes `{ decision: 'approve' | 'deny', always?, reason? }`.
+- `hookChanges` in a room are changes to files that can start programs which wait for you (`pending`) or for the folder (`keeping`). `POST /api/hook-changes/:id` takes `{ decision: 'keep' | 'discard', reason? }`; a reason is sent to the agent.
 - `GET /api/runs/:id/output?from=` returns raw terminal output. `POST /api/runs/:id/input` (`{ text }`), `/size` (`{ cols, rows }`) and `/stop`.
 - `GET /api/tasks/:id/diff`.
 - `GET /api/products` lists the kinds of agents with their label. `POST /api/products/:id/check` (`{ model? }`) starts a check that takes minutes; the list shows its result. `/confirm` takes `{ seen }`.

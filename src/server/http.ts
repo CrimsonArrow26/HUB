@@ -78,6 +78,7 @@ const pause = z.strictObject({ reason: z.string().max(1000).default('Paused by y
 const decision = z.strictObject({
   decision: z.enum(['approve', 'deny']), always: z.boolean().optional(), reason: z.string().max(1000).optional(),
 });
+const hookDecision = z.strictObject({ decision: z.enum(['keep', 'discard']), reason: z.string().max(1000).optional() });
 const allowedCommand = z.strictObject({ command: z.string() });
 const merge = z.strictObject({ evenIfUnfinished: z.boolean().optional() });
 const keys = z.strictObject({ text: z.string().max(64 * 1024) });
@@ -235,6 +236,7 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
       usage: usage.list(id),
       folder: { isOpen: folder.isOpen(id), holder: folder.holder(id) ?? null, waiting: folder.waiting(id) },
       approvals: approvals.pending(id),
+      hookChanges: folder.hookChanges(id),
       runs: approvals.runs(id),
       /** What agents wrote lately while working. */
       output: selectOutput.all(id).reverse().map((row) => JSON.parse(String(row.data))),
@@ -323,6 +325,10 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
     app.post<WithId>('/api/approvals/:id', ({ params: { id }, body }) => {
       const { decision: choice, ...options } = parseInput(decision, body);
       return { approval: approvals.decide(id, choice, options) };
+    });
+    app.post<WithId>('/api/hook-changes/:id', async ({ params: { id }, body }) => {
+      const { decision: choice, reason } = parseInput(hookDecision, body);
+      return { change: await folder.decideHookChange(id, choice, reason) };
     });
     /** Output with colours and control codes, for a terminal view. */
     app.get<WithId>('/api/runs/:id/output', ({ params: { id }, query }) => terminal.read(id, parseInput(outputQuery, query).from));

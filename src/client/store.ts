@@ -1,4 +1,4 @@
-import type { Agent, AgentUsage, Approval, HubEvent, Message, Room, Task } from '../shared/types.ts';
+import type { Agent, AgentUsage, Approval, HookChange, HubEvent, Message, Room, Task } from '../shared/types.ts';
 import type { Api, FolderState, RoomSnapshot, Run, TurnOutput } from './api.ts';
 
 export type RoomState = RoomSnapshot & { connection: 'connecting' | 'live' | 'lost' };
@@ -118,6 +118,10 @@ function apply(state: RoomState, { type, data }: HubEvent): RoomState {
       const approval = data.approval as Approval;
       const approvals = put(state.approvals, approval).filter(({ status }) => status === 'pending');
       return { ...state, approvals };
+    }
+    case 'hook_change.updated': {
+      const hookChanges = put(state.hookChanges, data.change as HookChange).filter(({ status }) => status === 'pending' || status === 'keeping');
+      return { ...state, hookChanges };
     }
     case 'run.created':
     case 'run.updated': {

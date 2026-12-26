@@ -1,5 +1,5 @@
 import type {
-  Agent, AgentControl, AgentUsage, Approval, HubErrorCode, Level, Message, Note, NoteFile, Role, Room, Size, Task,
+  Agent, AgentControl, AgentUsage, Approval, HookChange, HubErrorCode, Level, Message, Note, NoteFile, Role, Room, Size, Task,
 } from '../shared/types.ts';
 
 /** For both interfaces, so nothing here may need Node or a browser. */
@@ -17,7 +17,7 @@ export type FolderState = {
 export type TurnOutput = { turnId: string; agentId: string; kind: 'text' | 'tool' | 'error'; text: string };
 export type RoomSnapshot = {
   room: Room; agents: Agent[]; tasks: Task[]; messages: Message[]; usage: AgentUsage[]; folder: FolderState;
-  approvals: Approval[]; runs: Run[]; allowed: string[]; output: TurnOutput[]; seq: number;
+  approvals: Approval[]; hookChanges: HookChange[]; runs: Run[]; allowed: string[]; output: TurnOutput[]; seq: number;
 };
 export type Product = {
   id: string; name: string; isStarted: boolean; isInstalled: boolean; models: { id: string; level: Level }[];
@@ -91,6 +91,8 @@ export function createApi({ url, token }: { url: string; token: string }) {
     disconnectAgent: (id: string) => post<object>(`/api/agents/${at(id)}/disconnect`),
     decide: (id: string, decision: 'approve' | 'deny', more: { always?: boolean; reason?: string } = {}) =>
       post<{ approval: Approval }>(`/api/approvals/${at(id)}`, { decision, ...more }),
+    decideHook: (id: string, decision: 'keep' | 'discard', reason?: string) =>
+      post<{ change: HookChange }>(`/api/hook-changes/${at(id)}`, { decision, ...(reason && { reason }) }),
     runOutput: (id: string, from = 0) => get<{ run: Run; from: number; next: number; text: string }>(`/api/runs/${at(id)}/output?from=${from}`),
     typeInto: (id: string, text: string) => post<object>(`/api/runs/${at(id)}/input`, { text }),
     resizeRun: (id: string, cols: number, rows: number) => post<object>(`/api/runs/${at(id)}/size`, { cols, rows }),

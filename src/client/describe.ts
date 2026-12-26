@@ -67,4 +67,10 @@ export function folderText(state: Pick<RoomState, 'agents'>, folder: FolderState
 /** Enough of an id to type. */
 export const shortId = (id: string): string => id.slice(0, 6);
 
+/** Hook changes the owner hasn't decided. */
+export const undecided = ({ hookChanges }: Pick<RoomState, 'hookChanges'>) => hookChanges.filter(({ status }) => status === 'pending');
+
+/** How many requests wait for the owner. */
+export const waitingCount = (state: Pick<RoomState, 'approvals' | 'hookChanges'>): number => state.approvals.length + undecided(state).length;
+
 export const isOpenTask = ({ status }: Task): boolean => status !== 'done' && status !== 'cancelled';

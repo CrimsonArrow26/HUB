@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { clock, nameOf, statusWords } from '../../client/describe.ts';
+import { clock, nameOf, statusWords, waitingCount } from '../../client/describe.ts';
 import { turnLines } from '../../client/turns.ts';
 import type { RoomProps } from '../App.tsx';
 import { Button, Empty, PageHead, Problem, useAction, useDraft } from '../ui.tsx';
@@ -9,6 +9,7 @@ export function Activity({ api, state }: RoomProps) {
   const { room, agents, messages } = state;
   const working = agents.filter(({ status }) => status === 'working');
   const shown = messages.filter(({ from, to }) => from !== 'hub' || to === 'user' || to === 'all');
+  const waits = waitingCount(state);
   const isAtEnd = useRef(true);
   useEffect(() => {
     const onScroll = () => void (isAtEnd.current = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80);
@@ -19,9 +20,9 @@ export function Activity({ api, state }: RoomProps) {
   useLayoutEffect(() => {
     if (!isAtEnd.current) return;
     // A request can be taller than a phone's screen, so its start is what must show.
-    if (state.approvals.length) document.getElementById('approvals')?.scrollIntoView();
+    if (waits) document.getElementById('approvals')?.scrollIntoView();
     else window.scrollTo(0, document.documentElement.scrollHeight);
-  }, [shown.at(-1)?.id, state.approvals.length]);
+  }, [shown.at(-1)?.id, waits]);
 
   return (
     <>
@@ -65,7 +66,7 @@ export function Activity({ api, state }: RoomProps) {
         ))}
       </ol>
       <Approvals api={api} state={state} />
-      <div className={`dock ${state.approvals.length ? 'still' : ''}`}>
+      <div className={`dock ${waits ? 'still' : ''}`}>
         <Composer api={api} state={state} />
       </div>
     </>
@@ -99,7 +100,7 @@ function Composer({ api, state }: Pick<RoomProps, 'api' | 'state'>) {
           onKeyDown={(event) => event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && submit(event)}
         />
       </label>
-      <Button type="submit" kind={state.approvals.length ? 'plain' : 'primary'} isBusy={isBusy}>Send message</Button>
+      <Button type="submit" kind={waitingCount(state) ? 'plain' : 'primary'} isBusy={isBusy}>Send message</Button>
       <p className="meta wide">
         {!target ? 'Everyone can read this, but it wakes nobody. Choose an agent to get an answer.' : target.status === 'away' ? `${target.name} is away and reads this when you prompt it.` : `This wakes ${target.name}. Enter sends, Shift+Enter starts a new line.`}
       </p>

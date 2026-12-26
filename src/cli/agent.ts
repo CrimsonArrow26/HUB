@@ -46,6 +46,10 @@ const commands: Record<string, Command> = {
     tool: 'hub_block_task', usage: 'block <task> --lease <number> <reason>', about: 'Stops a task that needs the user',
     input: ({ words, options, text }) => ({ taskId: words[0], lease: number(options.lease), reason: text(1) }),
   },
+  hook: {
+    tool: 'hub_propose_hook', usage: 'hook <task> <path> --lease <number> <content>', about: 'Asks the user to put a hook or tool setting in place',
+    input: ({ words, options, text }) => ({ taskId: words[0], lease: number(options.lease), path: words[1], content: text(2) }),
+  },
   note: {
     tool: 'hub_add_note', usage: 'note <decisions|risks|questions|findings> <title> <text>', about: 'Adds to the notes all agents share',
     input: ({ words, options, text }) => ({ file: words[0], title: words[1], text: text(2), taskId: options.task }),

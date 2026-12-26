@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync } from 'node:fs';
 import { appendFile, copyFile, lstat, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { HubError, noteFiles, type Agent, type Note, type NoteFile, type Task } from '../shared/types.ts';
+import { HubError, noteFiles, type Agent, type HookChange, type Note, type NoteFile, type Task } from '../shared/types.ts';
 import type { Env } from './adapters/process.ts';
 import {
   findRepo, openGit, readGitSettings, readStatus, replaceFile, replaceIndex, restoreGitSettings, unfinishedOperation,
@@ -13,6 +13,7 @@ import { createNotes, noteEntry } from './notes.ts';
 import { checkText, createRooms, type Ctx } from './rooms.ts';
 import type { Waiting } from './router.ts';
 import { createTasks } from './tasks.ts';
+import { compareToolFiles, describeChange, isSame, isToolFile, keepCopy, putToolFiles, readToolFiles, type ToolFileChange, type ToolFiles } from './tool-files.ts';
 
 export type Turn = {
   /** Rises with every turn, across all rooms. */
@@ -30,8 +31,10 @@ export type Saved = {
   commit?: string;
   /** Files that stay in the folder but are never committed. */
   leftOut: LeftOut[];
-  /** What the agent did to git or the shared notes that the owner should know about. */
+  /** What the agent did to git, hooks or the shared notes that the owner should know about. */
   notices: string[];
+  /** Files taken out of the turn's work until the owner decides. */
+  held?: string[];
 };
 export type OpenFolder = { root: string; branch: string; startBranch: string };
 export type MergeResult = {
@@ -69,6 +72,8 @@ export type Folder = {
   take(agentId: string, taskId: string): Promise<{ turn: number } | { waitingFor: string }>;
   /** Commits the agent's changes and passes the turn on. Refused if git needs something from the agent first. */
   end(turn: number, summary: string): Promise<Saved>;
+  /** Asks the owner to put a hook or tool setting in place, without writing it. `path` starts at the project folder. */
+  proposeHook(turn: number, path: string, content: string): Promise<void>;
   /** Leaves the queue. If the agent has the turn, its work is saved as unfinished and the turn passes on. */
   release(agentId: string): Promise<void>;
   /** Refuses with `stale_lease` unless this agent has this turn now. */
@@ -87,6 +92,13 @@ export type Folder = {
   commitOf(taskId: string): string | undefined;
   /** Merges into the branch the owner started from. For the owner only; the caller checks that. */
   merge(roomId: string, options?: { evenIfUnfinished?: boolean }): Promise<MergeResult>;
+  /** Changes to files that can start programs which still wait for the owner, or for the folder. Oldest first. */
+  hookChanges(roomId: string): HookChange[];
+  /**
+   * For the owner only; the caller checks that. A kept change goes into the folder and is committed in its agent's
+   * name, at once or when the current turn ends.
+   */
+  decideHookChange(id: string, decision: 'keep' | 'discard', reason?: string): Promise<HookChange>;
   /** Finishes what a crash interrupted. Call it once when the hub starts, before agents connect. */
   recover(): Promise<void>;
 };
@@ -125,7 +137,9 @@ type Pending = {
 type Changes = { work: string[]; notes: string[]; leftOut: LeftOut[] };
 type Person = { name: string; email: string };
 /** What the hub compares with when a turn ends. */
-type Before = { settings: GitSettings; notes: Partial<Record<NoteFile, string>> };
+type Before = { settings: GitSettings; notes: Partial<Record<NoteFile, string>>; tools?: ToolFiles };
+type HeldFile = ToolFileChange & { text: string; isWhole: boolean };
+type HookRow = Omit<HookChange, 'files' | 'problem'> & { turn: number; files: string };
 
 /** Shared by every instance, because the folder is. Keyed by its path. */
 const locks = new Map<string, Promise<unknown>>();
@@ -136,6 +150,8 @@ const closing = new Set<string>();
 
 const ROW = `room_id AS roomId, status, root, root_key AS rootKey, prefix, git_dir AS gitDir, common_dir AS commonDir,
   branch, start_branch AS startBranch, last_commit AS lastCommit, pending, index_stale AS indexStale, paused_for AS pausedFor`;
+const HOOK = `id, room_id AS roomId, agent_id AS agentId, task_id AS taskId, turn, files, status, note, commit_sha AS "commit",
+  created_at AS createdAt, decided_at AS decidedAt`;
 const TURN = `id, room_id AS roomId, agent_id AS agentId, task_id AS taskId, status, turn, passed_over AS passes,
   base_commit AS base, asked_at AS since, started_at AS startedAt`;
 
@@ -189,6 +205,12 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
   `);
   const setMerged = db.sql.prepare('UPDATE tasks SET merged_at = ?, updated_at = ? WHERE id = ? AND merged_at IS NULL');
   const selectTokens = db.sql.prepare('SELECT token_hash AS hash FROM agents WHERE token_hash IS NOT NULL');
+
+  const selectHook = db.sql.prepare(`SELECT ${HOOK} FROM hook_changes WHERE id = ?`);
+  const selectHooks = db.sql.prepare(`SELECT ${HOOK} FROM hook_changes WHERE room_id = ? AND status IN ('pending', 'keeping') ORDER BY rowid`);
+  const insertHook = db.sql.prepare('INSERT INTO hook_changes (id, room_id, agent_id, task_id, turn, files, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const setHookFiles = db.sql.prepare("UPDATE hook_changes SET files = ? WHERE id = ? AND status = 'pending'");
+  const setHook = db.sql.prepare('UPDATE hook_changes SET status = ?, note = ?, commit_sha = ?, decided_at = ? WHERE id = ? AND status = ?');
 
   // --- Records ---
 
@@ -356,7 +378,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
   const branchName = (ref: string | null) => (ref ? `the branch "${ref.replace('refs/heads/', '')}"` : 'no branch');
 
   /** What is different from how the last turn left the folder, for the owner to read. */
-  async function whatChanged(git: Git, row: Row): Promise<string | null> {
+  async function whatChanged(git: Git, row: Row, except: string[] = []): Promise<string | null> {
     const operation = unfinishedOperation(row);
     if (operation) return `A ${operation} is in progress in the project folder. Finish or abort it, then resume.`;
     const { headRef, tip } = await readPlace(git, row);
@@ -364,7 +386,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       return `The project folder is on ${branchName(headRef)}. Switch back to "${row.branch}", then resume.`;
     }
     if (tip !== row.lastCommit) return `The branch "${row.branch}" was changed outside a turn. Keep the change, or undo it yourself and resume.`;
-    const { work } = await readChanges(git, row, row.lastCommit);
+    const work = (await readChanges(git, row, row.lastCommit)).work.filter((path) => !except.includes(path));
     if (work.length > 0) return `Files changed outside a turn: ${listPaths(work)}. Keep the changes, or undo them yourself and resume.`;
     if (row.indexStale) {
       await shareIndex(git, row, row.lastCommit);
@@ -466,6 +488,10 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       notices.push(`${agent.name} changed the branch itself. The hub replaced that with one commit holding the same files. Its last commit was ${head}.`);
     }
 
+    const held = await holdHookChanges(git, row, turn, agent);
+    if (held.length > 0) {
+      notices.push(`The hub took your changes to these files out of the folder, because they can start programs: ${listPaths(held)}. The user decides whether to keep them. Don't make them again.`);
+    }
     const { work, notes: noteChanges, leftOut } = await readChanges(git, row, base);
     const edited = await findNoteEdits(row);
     const others = work.filter((path) => path.toLowerCase().startsWith(`${row.prefix}.hub/`.toLowerCase()));
@@ -493,7 +519,107 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
       throw error;
     }
     await rm(join(stateDir(row.roomId), 'before.json'), { force: true });
-    return { ...(commit && { commit }), leftOut, notices };
+    return { ...(commit && { commit }), leftOut, notices, ...(held.length > 0 && { held }) };
+  }
+
+  // --- Hooks and other files that can start programs ---
+
+  const copiesDir = (row: Row) => join(stateDir(row.roomId), 'tool-files');
+
+  function toHookChange({ turn: _turn, files, ...row }: HookRow): HookChange {
+    const held = JSON.parse(files) as HeldFile[];
+    const hidden = held.filter(({ isWhole }) => !isWhole).map(({ path }) => path);
+    return {
+      ...row,
+      files: held.map(({ path, before, after, text }) => ({ path, text, kind: !before ? 'added' : after ? 'changed' : 'deleted' })),
+      problem: hidden.length > 0 ? `The hub can't show all of this change: ${listPaths(hidden)}. To use it, make it yourself.` : null,
+    };
+  }
+
+  /** Call inside the transaction that makes the change. */
+  function announceHook(id: string): void {
+    const change = toHookChange(selectHook.get(id) as HookRow);
+    events.append(change.roomId, 'hook_change.updated', { change });
+  }
+
+  /** Takes changes the agent made to hooks and the like out of the folder, and asks the owner. Returns their paths. */
+  async function holdHookChanges(git: Git, row: Row, turn: TurnRow, agent: Agent): Promise<string[]> {
+    const before = (await readBefore(row))?.tools;
+    if (!before) return [];
+    await matchIndex(git, row, turn.base!);
+    const copies = copiesDir(row);
+    const changes = compareToolFiles(before, await readToolFiles(git, row.root, ownIndex(row), copies, Object.keys(before)));
+    if (changes.length > 0) {
+      await saveHeld(git, row, turn, agent, changes);
+      await putToolFiles(row.root, changes.map(({ path, before: old, after }) => ({ path, before: after, after: old })), copies);
+    }
+    // Also those the agent proposed without writing them.
+    const held = (selectHooks.all(row.roomId) as HookRow[]).filter((entry) => entry.turn === turn.turn);
+    return [...new Set(held.flatMap(({ files }) => (JSON.parse(files) as HeldFile[]).map(({ path }) => path)))].sort();
+  }
+
+  /** Records changes for the owner to decide, in one request for each turn. */
+  async function saveHeld(git: Git, row: Row, turn: TurnRow, agent: Agent, changes: ToolFileChange[]): Promise<void> {
+    const files: HeldFile[] = [];
+    for (const change of changes) files.push({ ...change, ...(await describeChange(git, change, copiesDir(row))) });
+    // Saved first, so a crash can't lose the change. The same turn can be ended twice if saving it failed.
+    db.tx(() => {
+      const known = (selectHooks.all(row.roomId) as HookRow[]).find((entry) => entry.turn === turn.turn && entry.status === 'pending');
+      if (known) {
+        const others = (JSON.parse(known.files) as HeldFile[]).filter(({ path }) => !changes.some((change) => change.path === path));
+        setHookFiles.run(JSON.stringify([...others, ...files]), known.id);
+        return announceHook(known.id);
+      }
+      const id = ctx.newId();
+      insertHook.run(id, row.roomId, turn.agentId, turn.taskId, turn.turn, JSON.stringify(files), now());
+      announceHook(id);
+      const names = listPaths(changes.map(({ path }) => path));
+      tellOwner(row.roomId, `${agent.name} changed files that can start programs: ${names}. They are out of the project folder until you keep or discard the change.`, turn.taskId);
+    });
+  }
+
+  /** Puts what the owner chose to keep into the folder, which must be free. Every step can be repeated after a crash. */
+  async function applyKept(roomId: string): Promise<void> {
+    for (const change of selectHooks.all(roomId) as HookRow[]) {
+      if (change.status !== 'keeping') continue;
+      const row = getOpen(roomId);
+      const git = await openGit(row, env);
+      const files = JSON.parse(change.files) as HeldFile[];
+      const paths = files.map(({ path }) => path);
+      const finish = (status: 'kept' | 'failed', note: string | null, commit: string | null) => db.tx(() => {
+        setHook.run(status, note, commit, now(), change.id, 'keeping');
+        announceHook(change.id);
+        if (note) tellOwner(roomId, note, change.taskId);
+      });
+      await matchIndex(git, row, row.lastCommit);
+      const current = await readToolFiles(git, row.root, ownIndex(row), copiesDir(row), paths);
+      const moved = files.filter(({ path, before, after }) => !isSame(current[path], before) && !isSame(current[path], after)).map(({ path }) => path);
+      if (moved.length > 0) {
+        finish('failed', `The hook change you kept was not put in place, because these files changed in the meantime: ${listPaths(moved)}. Ask for the change again.`, null);
+        continue;
+      }
+      const reason = await whatChanged(git, row, paths);
+      if (reason) return pause(row, reason);
+      try {
+        await putToolFiles(row.root, files.map(({ path, after }) => ({ path, before: current[path] ?? null, after })), copiesDir(row));
+      } catch (error) {
+        // One that can't be written must not keep the folder from everyone.
+        await putToolFiles(row.root, files.map(({ path, before, after }) => ({ path, before: after, after: before })), copiesDir(row)).catch(() => {});
+        finish('failed', `The hook change you kept was not put in place. ${messageOf(error)}`, null);
+        continue;
+      }
+      const { name } = rooms.agent(change.agentId);
+      const work = (await readChanges(git, row, row.lastCommit)).work.filter((path) => paths.includes(path));
+      const author = { name, email: `${name.toLowerCase()}@agent-hub.invalid` };
+      const message = `${subjectOf(`Change ${listPaths(paths)}`)}\n\nKept by the owner.\n\nHub-Task: ${change.taskId}\nHub-Turn: ${change.turn}`;
+      const commit = await makeCommit(git, row, row.lastCommit, work, author, message);
+      if (commit) {
+        const save = { target: commit, from: row.lastCommit, headRef: `refs/heads/${row.branch}`, head: row.lastCommit };
+        setPending.run(JSON.stringify({ save } satisfies Pending), roomId);
+        await settle(git, roomId);
+      }
+      finish('kept', null, commit ?? null);
+    }
   }
 
   const beforePath = (row: Row) => join(stateDir(row.roomId), 'before.json');
@@ -508,7 +634,9 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
   }
 
   async function rememberBefore(row: Row): Promise<void> {
-    const before: Before = { settings: await readGitSettings(row), notes: {} };
+    const git = await openGit(row, env);
+    await matchIndex(git, row, row.lastCommit);
+    const before: Before = { settings: await readGitSettings(row), notes: {}, tools: await readToolFiles(git, row.root, ownIndex(row), copiesDir(row)) };
     for (const file of noteFiles) {
       const text = await readFile(notePath(row, file), 'utf8').catch(() => null);
       if (text !== null) before.notes[file] = text;
@@ -607,6 +735,8 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
   }
 
   async function startNext(roomId: string, asking: string | undefined, fresh: boolean): Promise<void> {
+    if (holderRow(roomId)) return;
+    await applyKept(roomId);
     const row = getOpen(roomId);
     if (holderRow(roomId) || rooms.get(roomId).pausedReason !== null) return;
     db.tx(() => {
@@ -877,6 +1007,23 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
         return saved;
       });
     },
+    async proposeHook(turn, path, content) {
+      checkText('Content', content, 64);
+      const parts = path.replaceAll('\\', '/').split('/');
+      // Windows drops dots and spaces at the end of a name, so it would be another file than the owner sees.
+      const isPlain = parts.every((part) => part && !/[<>:"|?*\x00-\x1f]|[. ]$/.test(part) && part.toLowerCase() !== '.git');
+      if (!isPlain) throw new HubError('invalid', 'Give a path from the project folder, such as ".claude/settings.json".');
+      const row = getOpen(getActive(turn).roomId);
+      const full = row.prefix + parts.join('/');
+      if (!isToolFile(full)) throw new HubError('invalid', `"${path}" doesn't start programs in a tool the hub knows, so write it yourself.`);
+      await locked(row.rootKey, async () => {
+        const holder = getActive(turn);
+        const before = (await readBefore(row))?.tools?.[full] ?? null;
+        const after = await keepCopy(copiesDir(row), Buffer.from(content));
+        if (isSame(before, after)) throw new HubError('conflict', `"${path}" already has this content.`);
+        await saveHeld(await openGit(row, env), row, holder, rooms.agent(holder.agentId), [{ path: full, before, after }]);
+      });
+    },
     async release(agentId) {
       const { roomId } = rooms.agent(agentId);
       const row = find(roomId);
@@ -1031,6 +1178,43 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
         if (!(await settle(git, roomId))) return { ok: false, reason: `"${row.startBranch}" changed during the merge. Try again.` };
         return { ok: true, commit, ...(unfinished.length > 0 && { unfinished }) };
       });
+    },
+    hookChanges(roomId) {
+      rooms.get(roomId);
+      return (selectHooks.all(roomId) as HookRow[]).map(toHookChange);
+    },
+    async decideHookChange(id, decision, reason) {
+      const found = selectHook.get(id) as HookRow | undefined;
+      if (!found) throw new HubError('not_found', `There is no hook change "${id}".`);
+      const { roomId, agentId, taskId, status } = found;
+      const known = toHookChange(found);
+      if (decision === 'discard' ? status === 'discarded' : status === 'keeping' || status === 'kept') return known;
+      if (status !== 'pending') throw new HubError('conflict', 'This change was already decided.');
+      const names = listPaths(known.files.map(({ path }) => path));
+      if (decision === 'discard') {
+        const note = reason?.trim() || null;
+        if (note) checkText('Reason', note, 4);
+        db.tx(() => {
+          setHook.run('discarded', note, null, now(), id, 'pending');
+          announceHook(id);
+          if (note) messages.send({ roomId, from: 'hub', to: agentId, text: `The user discarded your change to ${names}.\nReason: ${note}`, taskId });
+        });
+        return toHookChange(selectHook.get(id) as HookRow);
+      }
+      if (known.problem) throw new HubError('invalid', known.problem);
+      const row = getOpen(roomId);
+      db.tx(() => {
+        setHook.run('keeping', null, null, now(), id, 'pending');
+        announceHook(id);
+      });
+      // Otherwise it is put in place when that turn ends.
+      if (!holderRow(roomId)) {
+        await locked(row.rootKey, async () => {
+          await finishPending(getOpen(roomId)).catch((error) => pause(row, messageOf(error)));
+          await passOn(roomId);
+        });
+      }
+      return toHookChange(selectHook.get(id) as HookRow);
     },
     async recover() {
       await Promise.all(selectOpen.all().map(toRow).map((row) => locked(row.rootKey, async () => {

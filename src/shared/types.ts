@@ -204,6 +204,24 @@ export type Approval = {
   decidedAt: number | null;
 };
 
+/** Changes from one turn to files that can start programs, such as hooks. They are out of the folder until the owner decides. */
+export type HookChange = {
+  id: string;
+  roomId: string;
+  agentId: string;
+  taskId: string;
+  /** `text` is the exact change as lines with '+' and '-'. */
+  files: { path: string; kind: 'added' | 'changed' | 'deleted'; text: string }[];
+  /** Why it can't be kept, or null. */
+  problem: string | null;
+  /** `keeping` waits for the folder to be free. `failed` was to be kept, but couldn't be. */
+  status: 'pending' | 'keeping' | 'kept' | 'discarded' | 'failed';
+  note: string | null;
+  commit: string | null;
+  createdAt: number;
+  decidedAt: number | null;
+};
+
 export const eventTypes = [
   'room.updated',
   'agent.updated',
@@ -218,6 +236,7 @@ export const eventTypes = [
   'run.output',
   'run.updated',
   'approval.updated',
+  'hook_change.updated',
 ] as const;
 export type EventType = (typeof eventTypes)[number];
 

@@ -1,5 +1,5 @@
 import type { Api, JoinSteps, Product } from '../client/api.ts';
-import { nameOf, isOpenTask, runStatus, shortId, statusWords, taskWords, usageLines } from '../client/describe.ts';
+import { nameOf, isOpenTask, runStatus, shortId, statusWords, taskWords, undecided, usageLines } from '../client/describe.ts';
 import type { RoomState } from '../client/store.ts';
 import { exactText, safeText } from '../shared/text.ts';
 import { levels, noteFiles, roles, type Agent, type Level, type NoteFile, type Role } from '../shared/types.ts';
@@ -116,8 +116,10 @@ const commands: Record<string, Command> = {
     usage: '/deny <reason>', about: 'Deny the oldest approval and tell the agent why',
     async run(_words, rest, { api, state }) {
       const [approval] = state.approvals;
-      if (!approval) throw new InputError('Nothing is waiting for approval.');
-      await api.decide(approval.id, 'deny', rest ? { reason: rest } : {});
+      const [change] = undecided(state);
+      if (approval) await api.decide(approval.id, 'deny', rest ? { reason: rest } : {});
+      else if (change) await api.decideHook(change.id, 'discard', rest);
+      else throw new InputError('Nothing is waiting for approval.');
       return {};
     },
   },

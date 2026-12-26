@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Menu, Pause, Play } from 'lucide-react';
 import { ApiError, createApi, type Api } from '../client/api.ts';
-import { folderText } from '../client/describe.ts';
+import { folderText, waitingCount } from '../client/describe.ts';
 import { connectRoom, type RoomClient, type RoomState } from '../client/store.ts';
 import { Activity } from './pages/Activity.tsx';
 import { AddAgent } from './pages/AddAgent.tsx';
@@ -119,17 +119,18 @@ function RoomShell({ api, id, path, onSignOut }: { api: Api; id: string; path: s
     if (isExpired) onSignOut();
   }, [isExpired]);
 
+  const waits = state ? waitingCount(state) : 0;
   const page = pages.find((known) => known.path === name);
   const Page = page?.Page ?? (Object.hasOwn(forms, name) ? forms[name as keyof typeof forms] : null);
   const title = page?.title ?? 'Room';
   useEffect(() => {
-    const waiting = state?.approvals.length ? `(${state.approvals.length}) ` : '';
+    const waiting = waits ? `(${waits}) ` : '';
     document.title = `${waiting}${title} - ${state?.room.name ?? 'Agent Hub'}`;
-  }, [title, state?.room.name, state?.approvals.length]);
+  }, [title, state?.room.name, waits]);
 
   const link = (to: string) => `#/room/${encodeURIComponent(id)}${to && `/${to}`}`;
   const paused = state?.room.pausedReason ?? null;
-  const count = { '': state?.approvals.length ?? 0 } as Record<string, number>;
+  const count = { '': waits } as Record<string, number>;
   return (
     <div className="shell" onKeyDown={(event) => event.key === 'Escape' && setMenuOpen(false)}>
       <SkipLink />
@@ -160,8 +161,8 @@ function RoomShell({ api, id, path, onSignOut }: { api: Api; id: string; path: s
           {state?.connection === 'lost' && <p className="banner">The connection to the hub is lost. Trying again. What you see may be old.</p>}
           {!state && problem && <p className="banner">{problem.message}</p>}
         </div>
-        {state && state.approvals.length > 0 && (
-          <p className="banner waiting" role="status">{state.approvals.length === 1 ? '1 request waits' : `${state.approvals.length} requests wait`} for your approval. <a href={link('')} onClick={() => document.getElementById('approvals')?.scrollIntoView()}>Show requests</a></p>
+        {waits > 0 && (
+          <p className="banner waiting" role="status">{waits === 1 ? '1 request waits' : `${waits} requests wait`} for your approval. <a href={link('')} onClick={() => document.getElementById('approvals')?.scrollIntoView()}>Show requests</a></p>
         )}
         {paused !== null && <p className="banner">The room is paused, so no agent starts work. {paused}</p>}
         <Problem text={refused} />

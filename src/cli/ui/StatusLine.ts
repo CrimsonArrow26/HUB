@@ -1,5 +1,5 @@
 import { Box, Text } from 'ink';
-import { folderText, fullest, statusWords } from '../../client/describe.ts';
+import { folderText, fullest, statusWords, waitingCount } from '../../client/describe.ts';
 import type { RoomState } from '../../client/store.ts';
 import { safeText } from '../../shared/text.ts';
 import { h } from './h.ts';
@@ -7,10 +7,10 @@ import { h } from './h.ts';
 const colours: Partial<Record<string, string>> = { working: 'cyan', paused: 'yellow', away: 'yellow', failed: 'red' };
 
 export function StatusLine({ state, columns }: { state: RoomState; columns: number }) {
-  const { room, agents, approvals, connection } = state;
+  const { room, agents, connection } = state;
   const parts = [
     folderText(state, state.folder),
-    ...(approvals.length ? [`${approvals.length} waiting for approval`] : []),
+    ...(waitingCount(state) ? [`${waitingCount(state)} waiting for approval`] : []),
     ...(connection === 'live' ? [] : [connection === 'lost' ? 'Connection lost. Trying again' : 'Connecting']),
   ];
   return h(Box, { flexDirection: 'column', width: columns },

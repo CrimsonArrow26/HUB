@@ -292,4 +292,20 @@ export const migrations: readonly string[] = [
     seen_at INTEGER NOT NULL -- when it was last known to run
   ) STRICT;
   `,
+  `
+  CREATE TABLE hook_changes ( -- changes an agent made to files that can start programs, taken out until the owner decides
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms (id),
+    agent_id TEXT NOT NULL REFERENCES agents (id),
+    task_id TEXT NOT NULL REFERENCES tasks (id),
+    turn INTEGER NOT NULL,
+    files TEXT NOT NULL, -- JSON
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'keeping', 'kept', 'discarded', 'failed')),
+    note TEXT,
+    commit_sha TEXT,
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER
+  ) STRICT;
+  CREATE INDEX hook_changes_open ON hook_changes (room_id) WHERE status IN ('pending', 'keeping');
+  `,
 ];

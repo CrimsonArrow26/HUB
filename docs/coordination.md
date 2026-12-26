@@ -36,6 +36,7 @@ All agents work in the project folder itself, on a branch called `hub/<room>`. O
 - Before a turn starts, the hub checks that nothing changed since the last one ended. If something did, the room pauses and asks you whether to keep it. Changes made by you or an open session *during* a turn can't be told apart from the agent's.
 - Starting a room needs a clean checkout. The hub never stashes or discards your work.
 - An agent's own commits become one hub commit with the same files. Changes to Git settings or hooks during a turn are put back, the changed files are kept in the hub's data folder, and you are told.
+- Changes to files that can start programs, such as hooks and settings in `.claude`, `.codex`, `.agents` or `.vscode`, are taken out at the end of the turn, also where Git ignores them. Agents can also propose one with `hub_propose_hook`, which writes nothing; Claude needs this, because it refuses to change its own settings without asking. You see the exact change. If you keep it, the hub puts it in place when the folder is free and commits it in the agent's name. If a file changed in the meantime, it isn't put in place and you are told.
 - Never committed: `.env*`, key and credential files, `.npmrc`, files holding a hub token, and files reached through links.
 - A project in a subfolder of a repository works if that repository has committed files there. The branch and commits then cover the whole repository.
 - Only you can merge the room's branch. If tasks are unfinished, the hub lists them first.

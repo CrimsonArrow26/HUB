@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Box, Static, Text, useApp, useInput, useStdout, useWindowSize } from 'ink';
 import type { Api } from '../../client/api.ts';
-import { nameOf } from '../../client/describe.ts';
+import { nameOf, undecided, waitingCount } from '../../client/describe.ts';
 import type { RoomClient, RoomState } from '../../client/store.ts';
 import { complete, InputError, runInput, type Result, type View } from '../commands.ts';
 import { Approval, approvalParts, Question, type Answer } from './Approval.ts';
@@ -81,12 +81,14 @@ export function App({ api, client, welcome, openLink }: Props) {
     }
   }
 
-  const approval = state?.approvals.find(({ id }) => !answered.includes(id));
+  const approval = (state ? [...state.approvals, ...undecided(state)] : []).find(({ id }) => !answered.includes(id));
   function answer(choice: Answer): void {
     if (!approval) return;
     const { id } = approval;
     setAnswered((known) => [...known, id]);
-    api.decide(id, choice === 'no' ? 'deny' : 'approve', choice === 'always' ? { always: true } : {}).catch((error: Error) => {
+    const decided = 'files' in approval ? api.decideHook(id, choice === 'no' ? 'discard' : 'keep')
+      : api.decide(id, choice === 'no' ? 'deny' : 'approve', choice === 'always' ? { always: true } : {});
+    decided.catch((error: Error) => {
       setAnswered((known) => known.filter((other) => other !== id));
       setProblem(error.message);
     });
@@ -113,7 +115,7 @@ export function App({ api, client, welcome, openLink }: Props) {
     !run && view.kind === 'feed' && alone.length > 0
       ? h(Box, { flexDirection: 'column' }, ...alone.map((line, index) => h(Text, { key: index, dimColor: true, wrap: 'truncate' }, `${working[0]!.name}: ${line}`))) : null,
     state && approval && !ask
-      ? h(Approval, { request: approval, name: nameOf(state, approval.agentId), more: state.approvals.length - 1, hasText: value !== '', columns: width, rows, onAnswer: answer }) : null,
+      ? h(Approval, { request: approval, name: nameOf(state, approval.agentId), more: waitingCount(state) - 1, hasText: value !== '', columns: width, rows, onAnswer: answer }) : null,
     ask ? h(Question, {
       question: ask.question, hasText: value !== '', columns: width,
       onAnswer(yes) {

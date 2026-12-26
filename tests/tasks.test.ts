@@ -198,7 +198,8 @@ test('old lease stays stale when the same agent claims again', () => {
   expect(tasks.get(id).status).toBe('in_progress');
 });
 
-test('every transition missing from the table is refused', () => {
+/** A room for each state, because every call gets slower with the number of tasks in the room. */
+test.each(Array.from({ length: 10 }, (_, n) => n))('every transition missing from the table is refused, state %i', (n) => {
   const { ctx, tasks, planner, builder, reviewer, tester, create, advance } = setup();
   const agents = { planner, builder, reviewer, tester };
   type AgentName = keyof typeof agents;
@@ -261,7 +262,8 @@ test('every transition missing from the table is refused', () => {
   ];
   const lastEvent = () => ctx.db.sql.prepare('SELECT max(seq) AS seq FROM events').get()?.seq;
 
-  for (const { status, prepare, allowed } of states) {
+  expect(states).toHaveLength(10);
+  for (const { status, prepare, allowed } of [states[n]!]) {
     for (const action of Object.keys(run) as Action[]) {
       for (const agent of Object.keys(agents) as AgentName[]) {
         // An agent holds one task at a time, so let the last round's lease run out.

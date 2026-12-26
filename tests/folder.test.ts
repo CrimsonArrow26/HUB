@@ -370,10 +370,12 @@ describe.concurrent('saving', () => {
     symlinkSync(join(s.dir, 'outside'), join(s.project, 'link'), 'junction');
     writeFileSync(`\\\\?\\${join(s.project, 'nul')}`, 'x\n');
 
-    const { commit, leftOut, notices } = await s.folder.end(turn, 'Work');
+    const { commit, leftOut, notices, held } = await s.folder.end(turn, 'Work');
     expect(await s.files(commit!)).toEqual(['environment.ts', 'ok.txt']);
-    expect(leftOut.map(({ path }) => path).sort()).toEqual([...secret, 'link/private.txt', 'nul', 'vendor/'].sort());
-    expect(notices).toEqual([expect.stringContaining('changed the branch itself')]);
+    expect(leftOut.map(({ path }) => path).sort()).toEqual([...secret.filter((name) => !name.startsWith('.agents')), 'link/private.txt', 'nul', 'vendor/'].sort());
+    // This one can start programs, so the owner decides.
+    expect(held).toEqual(['.agents/mcp_config.json']);
+    expect(notices).toEqual([expect.stringContaining('changed the branch itself'), expect.stringContaining('.agents/mcp_config.json')]);
     expect(await s.g('log', '--format=%an|%s')).toBe('Ann|Work\nOlive Owner|First');
     expect(await s.g('log', '--all', '--format=%s', '--', '.env')).toBe('');
     // They stay in the folder, and don't pause the next turn.
