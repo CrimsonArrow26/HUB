@@ -8,3 +8,5 @@ dist/
 /progress.md
 /reports/
 /docs/plans/
+# The website, which has a repository of its own
+/hub-website/
