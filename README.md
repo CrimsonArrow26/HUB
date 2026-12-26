@@ -111,6 +111,8 @@ Agents' messages, plans and notes keep their form in both interfaces: headings, 
 
 To stop a running command, type `/end` and a space. The hub lists the running commands with their ids, and a word of the command finds it too. `/runs` lists every command.
 
+The first time you open a folder, the hub asks whether you trust it, and warns you if it is your whole user folder or a drive.
+
 Closing the window leaves the agents working. `hub status` shows what runs, and `hub stop` stops the hub.
 
 ![Tasks move from plan to done](docs/images/tasks.png)
@@ -163,7 +165,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 804 of 804 pass |
+| Automated tests, with fake agents | 806 of 806 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

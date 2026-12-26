@@ -45,6 +45,13 @@ async function main(args: string[]): Promise<number> {
     case 'dashboard': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) return say(HELP);
       const { api, started } = await ensureHub(config);
+      const folder = findRoom(await api.rooms(), process.cwd())?.projectPath ?? process.cwd();
+      const [{ askTrust }, { confirm }] = await Promise.all([import('./trust.ts'), import('./confirm.ts')]);
+      if (!(await askTrust({ folder, dataDir: config.dataDir, confirm, say }))) {
+        // Nobody else can need a hub that was started a moment ago for this window.
+        if (started) await api.stopHub();
+        return 1;
+      }
       return openRoom(api, started, command === 'dashboard');
     }
     case 'app':

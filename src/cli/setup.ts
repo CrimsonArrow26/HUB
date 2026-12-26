@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { findProgram, type Env } from '../server/adapters/process.ts';
+import { confirm } from './confirm.ts';
 
 const PROJECT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -66,14 +66,7 @@ export function setUpHere(): Promise<number> {
       const { stdout } = await promisify(execFile)(process.execPath, [script, ...args], { cwd: PROJECT, windowsHide: true });
       return stdout;
     },
-    confirm: canAsk ? async (question) => {
-      const input = createInterface({ input: process.stdin, output: process.stdout });
-      try {
-        return /^y(es)?$/i.test((await input.question(question)).trim());
-      } finally {
-        input.close();
-      }
-    } : null,
+    confirm: canAsk ? confirm : null,
     say: (text) => console.log(text),
   });
 }

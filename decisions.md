@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Ask before opening a folder for the first time
+The owner chose a question over refusing some folders. `hub` and `hub dashboard` ask once per folder and keep each yes in `trusted-folders.json` in the hub's data folder, not in the project, where an agent or a cloned repository could write it. Rooms made before this are asked about too. A room made in the web interface isn't asked about there, because its folder is typed in by hand.
+
 ## 2026-12-26 - Agents' text is shown formatted, with a colour per agent
 The owner wants tables, lists and colours in the session, as other coding agents show them. `marked` only reads the Markdown and the hub draws the result itself, so no HTML from an agent reaches the page. A parser of our own would get tables and nested lists wrong. `string-width` measures wide characters; ink uses it already. This adds five agent colours to the one accent of the UX profile, for names only, with a contrast of at least 4.5 to 1.
 
