@@ -72,9 +72,15 @@ Type these in the room. Typing `/` lists all commands, and the list narrows as y
 - `/check` shows how far the hub can control an agent. It uses a few short model turns.
 - Agents use your own accounts, so their turns count towards your usage limits or bill.
 
+You see your messages, the agents' answers, and one line for each agent at work:
+
+![The room in the terminal, with two agents working](docs/images/terminal-room.png)
+
 **4. Approve and merge**
 
 Approve or deny commands as they come up, in the terminal, or in a window with `/app`. When the tasks are done, `/merge` puts the work on your branch. Your branch doesn't change before that.
+
+![An approval in the terminal, with the exact command, its folder and the reason](docs/images/terminal-approval.png)
 
 ### Update
 
@@ -121,6 +127,8 @@ The next time you run `hub`, it restarts itself with the new version if no agent
 | `/merge` | Put the finished work on your branch |
 | `/` | See every command. Keep typing to narrow the list, choose with Up and Down, then press Enter or Tab |
 
+![The list of commands after typing a slash](docs/images/terminal-commands.png)
+
 `hub dashboard` and `hub app` open these directly from your project folder. The dashboard updates by itself: working agents show their current step and time, and usage limits are asked for again when you open it or come back to its window. The arrow keys move between the panels and through their lists, Enter opens a task, agent or command, and Esc goes back. Without at least 96 columns and enough height, it shows one panel at a time.
 
 ![The dashboard in the terminal](docs/images/dashboard.png)
@@ -130,6 +138,14 @@ Agents' messages, plans and notes keep their form in both interfaces: headings, 
 While an agent works, the room shows one line with its current step and time. When it finishes, you get its walkthrough of the work and a count of steps and commands. `/logs` lists them. Requests for your approval and errors still appear at once.
 
 ![Your message, an agent's answer and its walkthrough in the terminal](docs/images/message.png)
+
+`/logs antigravity` shows how it got there:
+
+![Every step and command of an agent's latest turn](docs/images/terminal-logs.png)
+
+`/terminals` lets you watch the agents side by side while they work:
+
+![One pane for each working agent](docs/images/terminal-terminals.png)
 
 To stop a running command, type `/end` and a space. The hub lists the running commands with their ids, and a word of the command finds it too. `/runs` lists every command.
 
