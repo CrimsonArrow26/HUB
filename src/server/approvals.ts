@@ -1,3 +1,4 @@
+import { plainText } from '../shared/text.ts';
 import { HubError, type Agent, type Approval, type RunStatus } from '../shared/types.ts';
 import type { Env } from './adapters/process.ts';
 import type { PermissionDecision, PermissionRequest } from './adapters/types.ts';
@@ -8,6 +9,8 @@ import { classify, disableProjectFilters, gitEnv, type Classified } from './poli
 import { checkText, createRooms, type Ctx } from './rooms.ts';
 import { createTasks } from './tasks.ts';
 import type { Run, Terminal } from './terminal.ts';
+
+export { plainText };
 
 export type RunResult = {
   runId: string;
@@ -670,27 +673,3 @@ const wellFormed = (text: string) => text.replace(/^[\udc00-\udfff]|[\ud800-\udb
 
 /** The start of a control code whose rest hasn't arrived. */
 const UNFINISHED_CODE = /\x1b(?:\[[0-?]*[ -/]*|[\]PX^_][^\x07\x1b]*\x1b?|[ -/]*)$/;
-
-/**
- * Terminal output as plain text. Codes that move the cursor become the space or line break they stand for,
- * and a line that was erased, such as a progress display, is left out.
- */
-export function plainText(text: string): string {
-  return text
-    .replaceAll('\0', '')
-    // "\0" marks where a line was erased.
-    .replace(/(?:\r|\x1b\[1?G)\x1b\[0?K|\x1b\[2K/g, '\0')
-    .replace(/\x1b[\]PX^_][^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?/g, '')
-    .replace(/(?:\x1b\[|\x9b)([0-?]*)[ -/]*([@-~]?)/g, (_code, count: string, kind: string) => {
-      if (kind === 'C') return ' '.repeat(Math.min(Number(count) || 1, 500));
-      return 'HfEBd'.includes(kind) && kind ? '\n' : '';
-    })
-    .replace(/\x1b[ -/]*[0-~]?/g, '')
-    .replace(/\r+/g, '\r')
-    .replace(/\r\n?/g, '\n')
-    .split('\n').map((line) => line.slice(line.lastIndexOf('\0') + 1)).join('\n')
-    .replace(/(?![\n\t])\p{Cc}/gu, '')
-    // Text that people don't see could carry instructions.
-    .replace(/[\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069\u{e0000}-\u{e007f}]/gu, '')
-    .replace(/\n{4,}/g, '\n\n\n');
-}

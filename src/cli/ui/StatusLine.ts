@@ -1,0 +1,31 @@
+import { Box, Text } from 'ink';
+import { folderText, fullest, statusWords } from '../../client/describe.ts';
+import type { RoomState } from '../../client/store.ts';
+import { safeText } from '../../shared/text.ts';
+import { h } from './h.ts';
+
+const colours: Partial<Record<string, string>> = { working: 'cyan', paused: 'yellow', away: 'yellow', failed: 'red' };
+
+export function StatusLine({ state, columns }: { state: RoomState; columns: number }) {
+  const { room, agents, approvals, connection } = state;
+  const parts = [
+    folderText(state, state.folder),
+    ...(approvals.length ? [`${approvals.length} waiting for approval`] : []),
+    ...(connection === 'live' ? [] : [connection === 'lost' ? 'Connection lost. Trying again' : 'Connecting']),
+  ];
+  return h(Box, { flexDirection: 'column', width: columns },
+    room.pausedReason !== null ? h(Text, { color: 'yellow' }, `Paused: ${safeText(room.pausedReason)}. /resume to go on`) : null,
+    agents.length === 0
+      ? h(Text, { dimColor: true }, 'No agents. /add <agent> adds one')
+      : h(Text, null, ...agents.filter(({ status }) => status !== 'stopped').flatMap((agent, index) => {
+          const limit = fullest(state.usage.find(({ agentId }) => agentId === agent.id));
+          const used = agent.limitedUntil !== null ? ' limit reached' : limit ? ` ${Math.round(limit.usedPercent)}%` : '';
+          return [
+            index > 0 ? '   ' : '', h(Text, { key: agent.id, bold: true }, agent.name),
+            h(Text, { key: `${agent.id}-status`, color: colours[agent.status] }, ` ${statusWords[agent.status].toLowerCase()}`),
+            h(Text, { key: `${agent.id}-used`, dimColor: true }, used),
+          ];
+        })),
+    h(Text, { dimColor: true, wrap: 'truncate' }, parts.join('   ')),
+  );
+}

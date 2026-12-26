@@ -4,6 +4,8 @@ One report for each finished piece of work, newest first. `progress.md` is the s
 
 | Report | Covers |
 |---|---|
+| [17](17-terminal-interface.md) | Terminal interface |
+| [16](16-sessions-you-open.md) | Agents and IDEs you open yourself |
 | [15](15-live-run.md) | First run with real agents |
 | [14](14-everything-connected.md) | Everything connected |
 | [13](13-scheduler.md) | Scheduler |

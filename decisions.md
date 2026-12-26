@@ -1,5 +1,11 @@
 # Decisions
 
+## 2026-12-26 - The terminal interface is written without JSX
+Node runs TypeScript but not JSX. Calling `createElement` directly keeps `hub` free of a build step. The alternative, compiling with Vite first, means `hub` breaks whenever the build is missing or old.
+
+## 2026-12-26 - Sign-in links for the web interface work once
+`hub web` opens an address with a code that works once, for two minutes. The page exchanges it for the key and keeps that in its own storage. A cookie was rejected because browsers send it to every port on this PC, including servers that agents start.
+
 ## 2026-12-26 - OpenCode is restricted by its own policy setting
 It runs commands without asking as it comes. A `policies` entry denies its shell and, unlike `permissions`, a project's own settings can't undo it. It then uses `hub_run_command` like the others. The alternative, letting it ask for each command, depends on the agent describing its command honestly.
 

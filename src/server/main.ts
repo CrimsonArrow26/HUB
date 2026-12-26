@@ -6,6 +6,7 @@ import { openDb } from './db.ts';
 import { createEvents } from './events.ts';
 import { buildServer, reservePort, startServer } from './http.ts';
 import { createNotes } from './notes.ts';
+import { createRooms } from './rooms.ts';
 import { createTasks } from './tasks.ts';
 import { createServices, type ServiceOptions } from './services.ts';
 
@@ -14,6 +15,8 @@ const ASK_USAGE_EVERY_MS = 5 * 60_000;
 
 export type Hub = {
   url: string;
+  /** Settles when an interface asks the hub to stop. The caller then closes it. */
+  stopRequested: Promise<void>;
   close(): Promise<void>;
 };
 
@@ -32,7 +35,10 @@ export async function startHub({ port, dataDir, codexPath }: Config, replace: Pa
       let url = '';
       const services = createServices(ctx, { dataDir, env: process.env, codexPath, hubUrl: () => url, ...replace });
       const { folder, approvals, scheduler, usage } = services;
-      const app = buildServer(ctx, services);
+      let requestStop = () => {};
+      const stopRequested = new Promise<void>((resolve) => (requestStop = resolve));
+      const app = buildServer(ctx, services, requestStop);
+      const rooms = createRooms(ctx);
       const tasks = createTasks(ctx);
       const notes = createNotes(ctx);
       const attempt = (what: string, run: () => void) => {
@@ -54,6 +60,7 @@ export async function startHub({ port, dataDir, codexPath }: Config, replace: Pa
         // First what keeps agents their tasks, then what takes tasks away, then what follows from that.
         attempt('Keeping turns with waiting commands', approvals.keepTurns);
         attempt('Looking after agents', scheduler.tick);
+        attempt('Noticing silent sessions', () => db.tx(() => rooms.markAway().forEach((roomId) => tasks.route(roomId))));
         attempt('Freeing and assigning tasks', tasks.expire);
         folder.expire().catch((error: unknown) => console.error('Ending expired turns failed:', error));
         attempt('Forgetting old usage figures', usage.expire);
@@ -64,6 +71,7 @@ export async function startHub({ port, dataDir, codexPath }: Config, replace: Pa
       const usageTimer = setInterval(() => void usage.poll(), ASK_USAGE_EVERY_MS);
       return {
         url,
+        stopRequested,
         async close() {
           clearInterval(timer);
           clearInterval(usageTimer);
@@ -98,6 +106,7 @@ if (import.meta.main) {
       );
     };
     process.on('SIGINT', stop).on('SIGTERM', stop);
+    void hub.stopRequested.then(stop);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

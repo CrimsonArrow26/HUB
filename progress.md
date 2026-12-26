@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 06:25 - Terminal interface and sessions you open (Phases 5 and 6)
+- **Asked:** a terminal interface like existing agent CLIs, and any agent or IDE able to join
+- **Changed:** `src/cli/`, `src/client/`, `src/server/join.ts`, `src/shared/text.ts`, wiring in `http.ts`, `services.ts`, `rooms.ts`, `mcp.ts`, `main.ts`; packages. Reports 16 and 17
+- **Checked:** driven in a real pseudo-terminal; a task finished by one command-only session and one local MCP session; build passes. Automated tests not run
+- **Problems:** no real IDE connected yet; two panes with real agents not seen yet
+- **Next:** web interface, then the merged test run
+
 ## 2026-12-26 06:15 - First run with real agents (Phases 2 and 4)
 - **Asked:** a hub that works with any agent
 - **Changed:** `src/server/http.ts` asks for usage when an agent is added; docs. OpenCode 2.6.7 installed in Agent Hub's own folder. Report: `reports/15-live-run.md`

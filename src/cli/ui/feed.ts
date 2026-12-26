@@ -1,0 +1,104 @@
+import type { HubEvent, Message, Note, Task } from '../../shared/types.ts';
+import { exactText, safeText } from '../../shared/text.ts';
+import type { Run, TurnOutput } from '../../client/api.ts';
+import { clock, nameOf, runStatus, shortId, taskWords } from '../../client/describe.ts';
+import type { RoomState } from '../../client/store.ts';
+
+/** One entry of the room's history. Entries are printed once and then belong to the terminal. */
+export type FeedItem = { key: string; at: number | null; who: string; text: string; quiet: boolean };
+
+let own = 0;
+/** An answer to a command, which only this window shows. */
+export const localItem = (text: string): FeedItem => ({ key: `local-${own++}`, at: null, who: '', text, quiet: false });
+
+export function messageItem(state: RoomState, message: Message): FeedItem | null {
+  // What the hub tells one agent is already on screen as a task or a command.
+  if (message.from === 'hub' && message.to !== 'user' && message.to !== 'all') return null;
+  const to = message.to === 'all' || message.from === 'hub' ? '' : ` to ${nameOf(state, message.to)}`;
+  return { key: `message-${message.id}`, at: message.createdAt, who: `${nameOf(state, message.from)}${to}`, text: safeText(message.text), quiet: message.from === 'hub' };
+}
+
+/** Turns events into entries. It remembers what each task and command was last shown as. */
+export function createFeed(state: RoomState) {
+  const tasks = new Map(state.tasks.map((task) => [task.id, stageOf(task)]));
+  const runs = new Map(state.runs.map((run) => [run.id, run.status]));
+  const texts = new Map<string, string>();
+  const agents = new Map(state.agents.map(({ id, status }) => [id, status]));
+  let paused = state.room.pausedReason;
+
+  return {
+    start: (): FeedItem[] => state.messages.slice(-30).flatMap((message) => messageItem(state, message) ?? []),
+    add(now: RoomState, { seq, at, type, data }: HubEvent): FeedItem | null {
+      const item = (who: string, text: string, quiet = true): FeedItem => ({ key: `event-${seq}`, at, who, text: safeText(text), quiet });
+      switch (type) {
+        case 'message.created':
+          return messageItem(now, data.message as Message);
+        case 'task.updated': {
+          const task = data.task as Task;
+          const stage = stageOf(task);
+          if (tasks.get(task.id) === stage) return null;
+          // The next agent, or why there is none, follows at once.
+          if (!task.holderId && !task.assignedTo && !task.assignReason && ['ready', 'review', 'testing'].includes(task.status)) return null;
+          tasks.set(task.id, stage);
+          const who = task.holderId ?? task.assignedTo;
+          const why = task.status === 'blocked' ? task.blockedReason : task.holderId ? null : task.assignReason;
+          const by = who ? `, ${task.holderId ? '' : 'for '}${nameOf(now, who)}` : '';
+          return item(`Task ${shortId(task.id)}`, `${task.title}: ${taskWords[task.status]}${by}${why ? `. ${why}` : ''}`);
+        }
+        case 'run.created':
+        case 'run.updated': {
+          const run = data.run as Run;
+          if (runs.get(run.id) === run.status) return null;
+          runs.set(run.id, run.status);
+          return { ...item(nameOf(now, run.agentId), ''), text: `Command ${shortId(run.id)}, ${runStatus(run)}: ${exactText(run.command)}` };
+        }
+        case 'agent.updated': {
+          const agent = data.agent as RoomState['agents'][number];
+          const before = agents.get(agent.id);
+          agents.set(agent.id, agent.status);
+          if (before === undefined) return item(agent.name, `Joined as ${agent.roles.join(', ')}`);
+          const matters = (status: string | undefined) => status !== undefined && status !== 'idle' && status !== 'working';
+          if (before === agent.status || !(matters(before) || matters(agent.status))) return null;
+          return item(agent.name, matters(agent.status) ? `${agent.status[0]!.toUpperCase()}${agent.status.slice(1)}${agent.statusReason ? `. ${agent.statusReason}` : ''}` : 'Back');
+        }
+        case 'note.added': {
+          const note = data.note as Note | undefined;
+          return note && note.file !== 'plan' && note.file !== 'progress' ? item(note.byName, `Added to ${note.file}.md: ${note.title}`) : null;
+        }
+        case 'room.updated': {
+          const { pausedReason } = data.room as RoomState['room'];
+          if (pausedReason === paused) return null;
+          paused = pausedReason;
+          return item('Hub', pausedReason === null ? 'The room is running' : `The room is paused. ${pausedReason}`, false);
+        }
+        case 'turn.output': {
+          const { agentId, kind, text } = data as TurnOutput;
+          if (kind !== 'error' || texts.get(agentId) === text) return null;
+          texts.set(agentId, text);
+          return item(nameOf(now, agentId), `Error: ${text}`, false);
+        }
+        default:
+          return null;
+      }
+    },
+  };
+}
+
+const stageOf = (task: Task): string => `${task.status} ${task.holderId ?? task.assignedTo}`;
+
+/** What an agent wrote in its latest turn, as lines. Pieces of one text arrive separately. */
+export function turnLines(output: TurnOutput[], agentId: string): string[] {
+  const mine = output.filter((piece) => piece.agentId === agentId);
+  const last = mine.at(-1)?.turnId;
+  let text = '';
+  let before: TurnOutput['kind'] | undefined;
+  for (const piece of mine) {
+    if (piece.turnId !== last) continue;
+    const isApart = piece.kind !== 'text' || before !== 'text';
+    text += `${isApart && text && !text.endsWith('\n') ? '\n' : ''}${piece.kind === 'tool' ? '> ' : ''}${piece.text}`;
+    before = piece.kind;
+  }
+  return safeText(text).split('\n').filter((line, index, all) => line.trim() || all[index - 1]?.trim());
+}
+
+export const timeOf = ({ at }: FeedItem): string => (at === null ? '' : clock(at));

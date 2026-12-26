@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { createServer, type Server as NetServer } from 'node:net';
 import { isAbsolute } from 'node:path';
 import websocket from '@fastify/websocket';
@@ -8,7 +9,7 @@ import type { Auth, Identity } from './auth.ts';
 import { createMcp, parseInput, recipientId } from './mcp.ts';
 import { createMessages } from './messages.ts';
 import { createNotes } from './notes.ts';
-import { createRooms, type Ctx } from './rooms.ts';
+import { AWAY, createRooms, type Ctx } from './rooms.ts';
 import { createTasks } from './tasks.ts';
 import type { Services } from './services.ts';
 
@@ -19,9 +20,16 @@ declare module 'fastify' {
   }
 }
 
+export const VERSION = '0.1.0';
+/** How long a sign-in link for the web interface works. */
+const SIGN_IN_MS = 2 * 60_000;
+/** The only API address that needs no token, because it gives one for a code. */
+const SIGN_IN = '/api/sign-in';
+
 /** Room for the longest text the hub accepts, even when JSON escapes every character. */
 const MAX_BODY_BYTES = 256 * 1024;
 const RECENT_MESSAGES = 100;
+const RECENT_OUTPUT = 100;
 /** How long a request may hold up closing the hub. */
 const CLOSE_TIMEOUT_MS = 1000;
 
@@ -68,6 +76,7 @@ const outputQuery = z.object({ from: z.coerce.number().int().min(0).default(0) }
 const productCheck = z.strictObject({ model: z.string().optional() });
 const confirmation = z.strictObject({ seen: z.string() });
 const noteFile = z.enum(noteFiles);
+const signIn = z.strictObject({ code: z.string() });
 const wsQuery = z.object({
   room: z.string(),
   after: z.string().regex(/^\d{1,15}$/, 'Give the number of the last event you received.').default('0').transform(Number),
@@ -76,9 +85,10 @@ const wsQuery = z.object({
 type WithId = { Params: { id: string } };
 
 /** Call `startServer` to listen, or `close` to stop. The caller closes the database. */
-export function buildServer(ctx: Ctx & { auth: Auth }, services: Services): FastifyInstance {
+export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, requestStop: () => void = () => {}): FastifyInstance {
   const { db, events, auth } = ctx;
-  const { folder, approvals, scheduler, products, terminal, usage } = services;
+  const { folder, approvals, scheduler, products, terminal, usage, joins } = services;
+  const signInCodes = new Map<string, number>();
   const rooms = createRooms(ctx);
   const messages = createMessages(ctx);
   const tasks = createTasks(ctx);
@@ -89,6 +99,7 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services): Fast
     SELECT id, room_id AS roomId, sender AS "from", recipient AS "to", text, task_id AS taskId, created_at AS createdAt
     FROM messages WHERE room_id = ? ORDER BY id DESC LIMIT ${RECENT_MESSAGES}
   `);
+  const selectOutput = db.sql.prepare(`SELECT data FROM events WHERE room_id = ? AND type = 'turn.output' ORDER BY seq DESC LIMIT ${RECENT_OUTPUT}`);
   const selectLastSeq = db.sql.prepare('SELECT coalesce(max(seq), 0) AS seq FROM events WHERE room_id = ?');
 
   // Fastify's own request log stays off: it could record tokens.
@@ -131,6 +142,7 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services): Fast
   app.after(() => app.addHook('onRequest', async (request, reply) => {
     checkOrigin(request);
     const path = request.routeOptions.url;
+    if (path === SIGN_IN) return;
     request.identity = auth.identify(path === '/ws' ? webSocketToken(request) : request.headers.authorization);
     if (!request.identity) {
       const message = 'This request needs a valid token.';
@@ -166,6 +178,33 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services): Fast
         reply.code(405).header('allow', 'POST').send({ error: 'invalid', message: 'Send MCP requests with POST.' }),
     });
 
+    app.get('/api/status', () => ({
+      version: VERSION,
+      rooms: rooms.list().map(({ id, name, projectPath, pausedReason }) => ({
+        id, name, projectPath, pausedReason,
+        working: rooms.agents(id).filter(({ status }) => status === 'working').map((agent) => agent.name),
+        running: approvals.runs(id).filter(({ status }) => status === 'running').map(({ command }) => command),
+      })),
+    }));
+    app.post('/api/stop', (_request, reply) => {
+      reply.raw.once('finish', requestStop);
+      return reply.code(202).send({ stopping: true });
+    });
+    /** A link that opens the web interface signed in. It works once, so a copy in the browser's history is harmless. */
+    app.post('/api/sign-in-link', () => {
+      const code = randomBytes(24).toString('base64url');
+      signInCodes.set(code, ctx.now() + SIGN_IN_MS);
+      return { path: `/#sign-in=${code}` };
+    });
+    app.post(SIGN_IN, (request) => {
+      const { code } = parseInput(signIn, request.body);
+      const until = signInCodes.get(code);
+      signInCodes.delete(code);
+      for (const [known, end] of signInCodes) if (end < ctx.now()) signInCodes.delete(known);
+      if (until === undefined || until < ctx.now()) throw new HubError('forbidden', 'This sign-in link was used already or is too old. Run "hub web" for a new one.');
+      return { token: auth.uiToken() };
+    });
+
     app.get('/api/rooms', () => ({ rooms: rooms.list() }));
     app.post('/api/rooms', (request, reply) => {
       const room = rooms.create(parseInput(newRoom, request.body));
@@ -180,6 +219,8 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services): Fast
       folder: { isOpen: folder.isOpen(id), holder: folder.holder(id) ?? null, waiting: folder.waiting(id) },
       approvals: approvals.pending(id),
       runs: approvals.runs(id),
+      /** What agents wrote lately while working. */
+      output: selectOutput.all(id).reverse().map((row) => JSON.parse(String(row.data))),
       /** Commands the owner always allows in this project. */
       allowed: approvals.allowed(id),
       /** Connect to /ws with this as `after` to hear everything that follows. */
@@ -193,11 +234,12 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services): Fast
     app.post<WithId>('/api/rooms/:id/agents', ({ params, body }, reply) => {
       const input = parseInput(newAgent, body);
       const added = db.tx(() => {
-        const agent = rooms.addAgent({ roomId: params.id, ...input });
-        // The hub gives its own agents a token when it starts them.
-        const token = agent.mode === 'joined' ? auth.issueAgent(agent.id) : null;
+        const { id, mode } = rooms.addAgent({ roomId: params.id, ...input });
+        // Away until its first call. The hub gives the agents it starts a token itself.
+        const join = mode === 'joined' ? joins.connect(id) : null;
+        if (join) rooms.setAgentStatus(id, 'away', AWAY);
         tasks.route(params.id);
-        return { agent, token };
+        return { agent: rooms.agent(id), join };
       });
       // Its limits should be on screen before it starts. Trouble is reported by the usage module.
       void usage.poll();
@@ -246,6 +288,21 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services): Fast
       return { agent: rooms.agent(id) };
     });
     app.post<WithId>('/api/agents/:id/resume', ({ params: { id } }) => ({ agent: scheduler.resume(id) }));
+    /** New setup steps for a session the owner opens. Those given before stop working. */
+    app.post<WithId>('/api/agents/:id/connect', ({ params: { id } }) => {
+      const { name, mode, status } = rooms.agent(id);
+      if (mode !== 'joined') throw new HubError('invalid', `The hub starts ${name} itself, so there is nothing to connect.`);
+      if (status === 'stopped') scheduler.resume(id);
+      return { join: joins.connect(id), agent: rooms.agent(id) };
+    });
+    app.post<WithId>('/api/agents/:id/disconnect', async ({ params: { id } }) => {
+      const { name, mode } = rooms.agent(id);
+      if (mode !== 'joined') throw new HubError('invalid', `The hub starts ${name} itself. Stop it instead.`);
+      // First, so it can't do anything more.
+      joins.disconnect(id);
+      await scheduler.halt(id, 'stopped', 'Disconnected by you');
+      return { agent: rooms.agent(id) };
+    });
     app.post<WithId>('/api/approvals/:id', ({ params: { id }, body }) => {
       const { decision: choice, ...options } = parseInput(decision, body);
       return { approval: approvals.decide(id, choice, options) };

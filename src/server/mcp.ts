@@ -488,8 +488,9 @@ export function createMcp(ctx: Ctx, closing: AbortSignal, services: Pick<Service
     try {
       const agent = rooms.agent(call.agentId);
       db.tx(() => {
-        rooms.seen(agent.id);
+        const wasAway = rooms.seen(agent.id);
         tasks.renew(agent.id);
+        if (wasAway) tasks.route(agent.roomId);
       });
       const found = tools.find((tool) => tool.info.name === name);
       if (!found) throw new HubError('not_found', `There is no tool called "${name}".`);

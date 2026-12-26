@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { HubError, type AgentControl } from '../shared/types.ts';
 import { createAcpAdapter, type AcpAdapter } from './adapters/acp.ts';
 import { createAntigravityAdapter } from './adapters/antigravity.ts';
@@ -14,6 +15,7 @@ import { loadDefinitions, type AgentDefinition } from './definitions.ts';
 import { createFiles, type Files } from './files.ts';
 import { createFolder, type Folder } from './folder.ts';
 import { hubTools } from './mcp.ts';
+import { createJoins, type Joins } from './join.ts';
 import { createRooms, type Ctx } from './rooms.ts';
 import { nextTurn } from './router.ts';
 import { createScheduler, type Readiness, type Scheduler } from './scheduler.ts';
@@ -54,6 +56,7 @@ export type Services = {
   usage: UsageStore;
   scheduler: Scheduler;
   products: Products;
+  joins: Joins;
   /** Ends agents and commands. Call it before the server and the database close. */
   close(): Promise<void>;
 };
@@ -69,6 +72,9 @@ export type ServiceOptions = {
   /** Instead of the project folder and git. For tests. */
   folder?: Folder;
 };
+
+/** For agents that can't use MCP over HTTP. */
+const LOCAL_MCP = { command: process.execPath, args: [fileURLToPath(new URL('../cli/main.ts', import.meta.url)), 'mcp'] };
 
 /** Each room has its own limit. This one only ends a turn if that fails. */
 const TURN_TIMEOUT_MS = 2 * 60 * 60 * 1000;
@@ -169,6 +175,7 @@ export function createServices(ctx: Ctx & { auth: Auth }, options: ServiceOption
 
   return {
     terminal, folder, approvals, files, usage, scheduler, products,
+    joins: createJoins({ dataDir: options.dataDir, hubUrl, auth }),
     async close() {
       await Promise.allSettled([scheduler.close(), checks.close()]);
       await approvals.close();
@@ -188,7 +195,7 @@ function createAdapters(all: AgentDefinition[], place: Place): Adapters {
 
 /** Null for agents that only join from a session the owner opened. */
 function createAdapterFor(definition: AgentDefinition, { dataDir, turnTimeoutMs, env, codexPath, tools = hubTools }: Place): AgentAdapter | null {
-  if (definition.connect === 'acp') return createAcpAdapter({ definition, env, turnTimeoutMs });
+  if (definition.connect === 'acp') return createAcpAdapter({ definition, env, turnTimeoutMs, localMcp: LOCAL_MCP });
   if (definition.connect !== 'native') return null;
   const { id, command } = definition;
   const path = command !== undefined && isAbsolute(command) ? command : undefined;

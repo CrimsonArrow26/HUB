@@ -4,7 +4,7 @@ import {
 import { createLimits } from './limits.ts';
 import { createMessages } from './messages.ts';
 import { createNotes, localTime } from './notes.ts';
-import { checkText, createRooms, type Ctx } from './rooms.ts';
+import { checkText, createRooms, JOINED_AWAKE_MS, type Ctx } from './rooms.ts';
 import { largerSize, levelNeeded, pickAgent, pickHelper, type Candidate, type Choice } from './router.ts';
 
 /** A piece of a task that the planner splits off. */
@@ -80,8 +80,6 @@ const MAX_PART_PLAN_KB = 4;
 /** Unanswered questions one agent may have. A question stops counting after `QUESTION_MS`. */
 const MAX_OPEN_QUESTIONS = 2;
 const QUESTION_MS = 10 * 60 * 1000;
-/** The hub can't wake a session the owner opened, so only one that called this recently is asked for help. */
-const JOINED_AWAKE_MS = 2 * 60 * 1000;
 const MAX_TITLE_LENGTH = 200;
 /** Half the message limit, so notes and reasons always fit in the message that passes them on. */
 const MAX_TEXT_KB = 16;
@@ -403,6 +401,7 @@ export function createTasks(ctx: Ctx): Tasks {
         if (open.filter((entry) => entry.asker === agentId).length >= MAX_OPEN_QUESTIONS) {
           throw new HubError('conflict', `${MAX_OPEN_QUESTIONS} of your questions are still unanswered. Wait for an answer, or find out yourself.`);
         }
+        // The hub can't wake a session the owner opened, so only one that called lately is asked.
         const agents = rooms.agents(roomId).filter(
           ({ id, mode, lastSeenAt }) =>
             !open.some((entry) => entry.helper === id) && (mode === 'hub' || (lastSeenAt !== null && lastSeenAt + JOINED_AWAKE_MS > at)),

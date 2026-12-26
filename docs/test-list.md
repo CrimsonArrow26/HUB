@@ -20,6 +20,8 @@ Run on 2026-12-26: full `npm test`, one task from plan to merge with commands de
 | Notes: stop the hub while it writes one; add some between turns; project folder read-only or on a disconnected drive | Nothing lost or doubled, no false outside change, and a slow drive doesn't stall the hub |
 | Commands: one safe, one approved, one denied, one always allowed | Rules, approvals and terminal together, including a real `npm test` and `git status` |
 | Commands with everything connected: approve after 45 seconds; the turn runs out during a command and with a dev server running; submit work while a command waits; agent token on the approve, stop, input and merge routes | The agent wakes and continues, nothing runs outside its turn, clear refusals |
+| Joined sessions: tools through `hub mcp` match HTTP, hub off then on; a disconnected session; away after 2 minutes; lease of a silent session; paths with spaces in the PowerShell steps | Phase 5 tests |
+| Terminal interface: two panes at 160 columns and Tab at 60, resizing, an approval answered elsewhere, keys in the first half second, pasting several lines | Phase 6 tests |
 | Terminal: stop the hub during a command; many commands in one session | Interrupted runs, leftover processes and handles |
 
 ## Live run: once, with real agents in a sample project

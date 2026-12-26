@@ -34,8 +34,10 @@ export type Rooms = {
   agents(roomId: string): Agent[];
   /** Ignores letter case. */
   agentByName(roomId: string, name: string): Agent;
-  /** Records that the agent just called the hub. */
-  seen(agentId: string): void;
+  /** Records that the agent just called the hub. True if it was away: call `tasks.route` afterwards, in the same transaction. */
+  seen(agentId: string): boolean;
+  /** Marks joined agents that have been silent too long. Returns their rooms: call `tasks.route` for each, in the same transaction. */
+  markAway(): string[];
 };
 
 /** ASCII only, because SQLite's NOCASE ignores case only for ASCII letters. */
@@ -44,6 +46,9 @@ const AGENT_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
 const RESERVED_NAMES = ['all', 'user', 'hub'];
 const PLATFORM = /^[a-z0-9-]{1,40}$/;
 const MAX_GOAL_KB = 16;
+/** A joined agent counts as away after this long without a call, because the hub can't wake it. */
+export const JOINED_AWAKE_MS = 2 * 60 * 1000;
+export const AWAY = 'Waiting for you to prompt it';
 /** Not starting with a hyphen, which a program would read as an option. */
 const MODEL = /^[^\s\p{Cc}-][^\p{Cc}]{0,199}$/u;
 const EFFORT = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
@@ -74,6 +79,9 @@ export function createRooms({ db, events, now, newId }: Ctx): Rooms {
   const selectAgent = db.sql.prepare(`SELECT ${AGENT_COLUMNS} FROM agents WHERE id = ?`);
   const selectAgents = db.sql.prepare(`SELECT ${AGENT_COLUMNS} FROM agents WHERE room_id = ? ORDER BY rowid`);
   const selectByName = db.sql.prepare(`SELECT ${AGENT_COLUMNS} FROM agents WHERE room_id = ? AND name = ?`);
+  const selectSilent = db.sql.prepare(
+    "SELECT id FROM agents WHERE mode = 'joined' AND status IN ('idle', 'working') AND coalesce(last_seen_at, 0) <= ? ORDER BY rowid",
+  );
   const updateSeen = db.sql.prepare('UPDATE agents SET last_seen_at = ? WHERE id = ?');
 
   function get(roomId: string): Room {
@@ -202,6 +210,19 @@ export function createRooms({ db, events, now, newId }: Ctx): Rooms {
     seen(agentId) {
       // No event: this happens on every call an agent makes.
       updateSeen.run(now(), agentId);
+      if (agent(agentId).status !== 'away') return false;
+      updateStatus.run('idle', null, agentId);
+      announced(agentId);
+      return true;
+    },
+    markAway() {
+      return db.tx(() => {
+        const silent = selectSilent.all(now() - JOINED_AWAKE_MS).map((row) => {
+          updateStatus.run('away', AWAY, String(row.id));
+          return announced(String(row.id)).roomId;
+        });
+        return [...new Set(silent)];
+      });
     },
   };
 }

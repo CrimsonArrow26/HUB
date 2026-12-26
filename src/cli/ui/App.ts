@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from 'react';
+import { Box, Static, Text, useApp, useInput, useStdout, useWindowSize } from 'ink';
+import type { Api } from '../../client/api.ts';
+import { nameOf } from '../../client/describe.ts';
+import type { RoomClient, RoomState } from '../../client/store.ts';
+import { complete, InputError, runInput, type Result, type View } from '../commands.ts';
+import { Approval, Question, type Answer } from './Approval.ts';
+import { createFeed, localItem, timeOf, turnLines, type FeedItem } from './feed.ts';
+import { h } from './h.ts';
+import { Input } from './Input.ts';
+import { Panes } from './Panes.ts';
+import { RunView } from './RunView.ts';
+import { StatusLine } from './StatusLine.ts';
+
+type Props = { api: Api; client: RoomClient; welcome: string[]; openLink(url: string): void };
+
+export function App({ api, client, welcome, openLink }: Props) {
+  const { exit } = useApp();
+  const { write } = useStdout();
+  const { columns, rows } = useWindowSize();
+  const [state, setState] = useState<RoomState | null>(client.state());
+  const [items, setItems] = useState<FeedItem[]>(() => welcome.map(localItem));
+  const [value, setValue] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [view, setView] = useState<View>({ kind: 'feed' });
+  const [ask, setAsk] = useState<Result['ask'] | null>(null);
+  /** Approvals answered here, hidden until the hub confirms. */
+  const [answered, setAnswered] = useState<string[]>([]);
+  const feed = useRef<ReturnType<typeof createFeed> | null>(null);
+  const isBusy = useRef(false);
+
+  const print = (...added: FeedItem[]) => added.length > 0 && setItems((known) => [...known, ...added]);
+
+  useEffect(() => {
+    const update = () => {
+      const now = client.state();
+      if (now && !feed.current) {
+        feed.current = createFeed(now);
+        print(...feed.current.start());
+      }
+      setState(now);
+    };
+    const stopUpdates = client.subscribe(update);
+    const stopEvents = client.onEvent((event) => {
+      const now = client.state()!;
+      if (!feed.current) return;
+      const item = feed.current.add(now, event);
+      if (item) print(item);
+    });
+    update();
+    return () => {
+      stopUpdates();
+      stopEvents();
+    };
+  }, [client]);
+
+  function show({ lines, copy, view: next, quit, ask: question }: Result): void {
+    if (lines?.length) print(localItem(lines.join('\n')));
+    if (copy) write(`\n${copy}\n\n`);
+    if (next) setView(next);
+    if (question) setAsk(question);
+    if (quit) exit();
+  }
+
+  async function submit(text: string): Promise<void> {
+    if (!text.trim() || isBusy.current) return;
+    if (!state) return setProblem('Not connected to the room yet.');
+    isBusy.current = true;
+    setProblem(null);
+    try {
+      const result = await runInput(text, { api, state, now: Date.now(), openLink });
+      setValue((now) => (now === text ? '' : now));
+      if (text.startsWith('/') && (result.lines || result.copy)) print(localItem(`> ${text}`));
+      show(result);
+    } catch (error) {
+      // The text stays, so it can be corrected.
+      setProblem(error instanceof InputError || error instanceof Error ? error.message : String(error));
+    } finally {
+      isBusy.current = false;
+    }
+  }
+
+  const approval = state?.approvals.find(({ id }) => !answered.includes(id));
+  function answer(choice: Answer): void {
+    if (!approval) return;
+    const { id } = approval;
+    setAnswered((known) => [...known, id]);
+    api.decide(id, choice === 'no' ? 'deny' : 'approve', choice === 'always' ? { always: true } : {}).catch((error: Error) => {
+      setAnswered((known) => known.filter((other) => other !== id));
+      setProblem(error.message);
+    });
+  }
+
+  useInput((_typed, key) => {
+    if (key.escape && view.kind === 'panes') setView({ kind: 'feed' });
+  }, { isActive: view.kind === 'panes' && !ask });
+
+  const width = Math.max(20, columns);
+  const working = state?.agents.filter(({ status }) => status === 'working') ?? [];
+  const run = view.kind === 'run' ? state?.runs.find(({ id }) => id === view.runId) : undefined;
+  // Drawing the whole window would make the terminal clear its history.
+  const bigRows = Math.max(6, rows - (approval ? 18 : 9));
+  const paneRows = view.kind === 'panes' ? bigRows : Math.max(5, Math.min(10, Math.floor(rows / 3)));
+  const alone = working.length === 1 && state ? turnLines(state.output, working[0]!.id).slice(-3) : [];
+
+  return h(Box, { flexDirection: 'column', width },
+    h(Static as typeof Static<FeedItem>, { items, children: (item: FeedItem) => h(FeedLine, { key: item.key, item, columns: width }) }),
+    state && run ? h(RunView, { key: run.id, api, run, name: nameOf(state, run.agentId), columns: width, rows: bigRows, isActive: !ask, onBack: () => setView({ kind: 'feed' }) }) : null,
+    state && !run && (working.length >= 2 || (view.kind === 'panes' && working.length === 1))
+      ? h(Panes, { state, agents: working, columns: width, rows: paneRows, canSwitch: value === '' }) : null,
+    view.kind === 'panes' && working.length === 0 ? h(Text, { dimColor: true }, 'No agent is working. Esc Back') : null,
+    !run && view.kind === 'feed' && alone.length > 0
+      ? h(Box, { flexDirection: 'column' }, ...alone.map((line, index) => h(Text, { key: index, dimColor: true, wrap: 'truncate' }, `${working[0]!.name}: ${line}`))) : null,
+    state && approval && !ask
+      ? h(Approval, { request: approval, name: nameOf(state, approval.agentId), more: state.approvals.length - 1, hasText: value !== '', columns: width, onAnswer: answer }) : null,
+    ask ? h(Question, {
+      question: ask.question, hasText: value !== '', columns: width,
+      onAnswer(yes) {
+        setAsk(null);
+        if (yes) ask.yes().then(show, (error: Error) => setProblem(error.message));
+      },
+    }) : null,
+    h(Input, {
+      value, problem, columns: width, onSubmit: (text) => void submit(text), onTab: (text) => (state ? complete(text, state) : text),
+      isActive: true,
+      onChange(next) {
+        // With an empty box, these keys answer the question above it.
+        if (value === '' && (approval || ask) && /^[yna]$/i.test(next)) return;
+        setValue(next);
+        setProblem(null);
+      },
+    }),
+    state ? h(StatusLine, { state, columns: width }) : h(Text, { dimColor: true }, 'Connecting to the hub'),
+  );
+}
+
+function FeedLine({ item, columns }: { item: FeedItem; columns: number }) {
+  if (item.at === null) return h(Box, { width: columns, marginBottom: 1 }, h(Text, null, item.text));
+  return h(Box, { width: columns },
+    h(Box, { width: 6, flexShrink: 0 }, h(Text, { dimColor: true }, timeOf(item))),
+    h(Box, { flexGrow: 1 }, h(Text, { dimColor: item.quiet }, h(Text, { bold: true }, item.who), `  ${item.text}`)));
+}
