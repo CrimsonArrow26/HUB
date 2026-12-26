@@ -36,6 +36,7 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
   const [answered, setAnswered] = useState<string[]>([]);
   const [closedFor, setClosedFor] = useState<string | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [isQuitting, setQuitting] = useState(false);
   const feed = useRef<ReturnType<typeof createFeed> | null>(null);
   const isBusy = useRef(false);
 
@@ -85,7 +86,7 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
     if (copy) write(`\n${copy}\n\n`);
     if (next) goTo(next.kind === 'dashboard' && view.kind === 'dashboard' ? { kind: 'feed' } : next);
     if (question) setAsk(question);
-    if (quit) exit();
+    if (quit) setQuitting(true);
   }
 
   async function submit(text: string): Promise<void> {
@@ -119,6 +120,13 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
     });
   }
 
+  // Only after the box and the lists are gone from the screen, or they would stay above the next prompt.
+  useEffect(() => {
+    if (isQuitting) exit();
+  }, [isQuitting, exit]);
+  useInput((typed, key) => {
+    if (key.ctrl && typed === 'c') setQuitting(true);
+  });
   useInput((_typed, key) => {
     if (key.escape && view.kind === 'panes') goTo(home);
   }, { isActive: view.kind === 'panes' && !ask && listed === 0 });
@@ -133,8 +141,10 @@ export function App({ api, client, welcome, openLink, asDashboard = false }: Pro
   const paneRows = view.kind === 'panes' ? bigRows : Math.max(5, Math.min(10, Math.floor((rows - taken) / 3)));
   const alone = working.length === 1 && state ? layOut(turnBlocks(state.output, working[0]!.id), width - 2).slice(-3) : [];
 
+  const history = h(Static as typeof Static<FeedItem>, { items, children: (item: FeedItem) => h(FeedLine, { key: item.key, item, columns: width }) });
+  if (isQuitting) return h(Box, { flexDirection: 'column', width }, history);
   return h(Box, { flexDirection: 'column', width },
-    h(Static as typeof Static<FeedItem>, { items, children: (item: FeedItem) => h(FeedLine, { key: item.key, item, columns: width }) }),
+    history,
     state && run ? h(RunView, { key: run.id, api, run, name: nameOf(state, run.agentId), columns: width, rows: bigRows, isActive: !ask && listed === 0, onBack: () => goTo(home) }) : null,
     state && view.kind === 'dashboard'
       ? h(Dashboard, {

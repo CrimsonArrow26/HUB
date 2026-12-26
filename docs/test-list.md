@@ -8,6 +8,8 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 
 ## Next run: after the next major change
 
+Run on 2026-12-26, after the fix for closing: full `npm test` (804 of 804), and closing the real program with `/quit`, `exit` and Ctrl+C.
+
 Run on 2026-12-26, after formatted text: full `npm test` (803 of 803), the real program at 110 by 46 and 60 by 40, and the app window at 1280 and 375.
 
 Run on 2026-12-26, after the dashboard: full `npm test` (799 of 799), and the real program at 120 by 34 and 70 by 24.

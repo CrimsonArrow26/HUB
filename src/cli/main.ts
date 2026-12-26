@@ -106,11 +106,11 @@ async function openRoom(api: Api, started: boolean, asDashboard: boolean): Promi
   ]);
   const client = connectRoom(api, room.id);
   try {
-    await render(createElement(App, { api, client, welcome: [welcome.join('\n')], openLink, asDashboard })).waitUntilExit();
+    await render(createElement(App, { api, client, welcome: [welcome.join('\n')], openLink, asDashboard }), { exitOnCtrlC: false }).waitUntilExit();
   } finally {
     client.close();
   }
-  return 0;
+  return say('Closed. The hub and its agents go on in the background. "hub stop" ends them.');
 }
 
 /** The room of this folder, or of the project it is in. */

@@ -381,6 +381,9 @@ export async function runInput(typed: string, context: Context): Promise<Result>
     if (!command) throw new InputError(`There is no command "/${name}". /help lists them.`);
     return command.run(rest.split(/\s+/).filter(Boolean), rest, context);
   }
+  // Typed out of habit. As a message it would do nothing.
+  if (/^(exit|quit)$/i.test(text)) return { quit: true };
+  if (/^hub( (stop|web|app|dashboard|status|setup|help))?( --\w+)?$/i.test(text)) throw new InputError(`"${text}" works in PowerShell, not in here. Close this with /quit first, then type it.`);
   const direct = text.match(/^@(\S+)\s*([\s\S]*)$/);
   if (!direct) {
     await api.send(state.room.id, 'all', text);

@@ -65,6 +65,15 @@ test('nothing an agent writes is hidden or acts on the terminal', () => {
   expect(flatText(parseRich(`${'>'.repeat(5000)} deep`))).toContain('deep');
 });
 
+test('words meant for PowerShell are not sent to the room', async () => {
+  const sent: string[] = [];
+  const context = { api: { send: async (_room: string, _to: string, text: string) => void sent.push(text) } as unknown as Api, state: { room: { id: 'r' }, agents: [] } as unknown as RoomState, now: 0, openLink() {} };
+  expect(await runInput('exit', context)).toEqual({ quit: true });
+  await expect(runInput('hub stop', context)).rejects.toThrow('/quit first');
+  await runInput('hub stop is slow', context);
+  expect(sent).toEqual(['hub stop is slow']);
+});
+
 test('a running command is found by its id or by a word of it', async () => {
   const run = (id: string, command: string, status: string) => ({ id, command, status, agentId: 'bo', exitCode: 0, createdAt: 1 });
   const state = { agents: [{ id: 'bo', name: 'bo' }], tasks: [], runs: [run('aaaaaa11', 'npm run dev', 'running'), run('bbbbbb22', 'npm test', 'exited')] } as unknown as RoomState;
