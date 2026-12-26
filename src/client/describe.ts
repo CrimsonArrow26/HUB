@@ -38,6 +38,9 @@ export function runStatus({ status, exitCode }: Run): string {
   return status === 'exited' && exitCode !== null ? `Exited with code ${exitCode}` : runWords[status];
 }
 
+/** The agents of the room, without those the owner removed. */
+export const present = ({ agents }: Pick<RoomState, 'agents'>): Agent[] => agents.filter(({ isRemoved }) => !isRemoved);
+
 export function nameOf(state: Pick<RoomState, 'agents'>, id: string | null): string {
   if (id === null) return 'Nobody';
   if (id === 'user') return 'You';

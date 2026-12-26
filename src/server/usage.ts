@@ -127,7 +127,7 @@ export function createUsage(ctx: Ctx, adapters: Adapters = new Map()): UsageStor
         ? `Those the hub started wait until ${localTime(limitedUntil)}, and their tasks go back for other agents.`
         : resetsAt !== null ? `It resets at ${localTime(resetsAt)}.` : 'The reset time is not reported.';
     for (const roomId of roomsWith(platform)) {
-      const names = rooms.agents(roomId).filter((agent) => agent.platform === platform).map((agent) => agent.name).join(', ');
+      const names = rooms.agents(roomId).filter((agent) => agent.platform === platform && !agent.isRemoved).map((agent) => agent.name).join(', ');
       messages.send({ roomId, from: 'hub', to: 'user', text: `${used} Agents on this account: ${names}. ${next}` });
     }
   }

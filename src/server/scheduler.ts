@@ -1,15 +1,15 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  HubError, type Agent, type AgentStatus, type HubEvent, type PendingMessage, type Task, type TurnStatus,
+  AUTO_MODEL, HubError, type Agent, type AgentStatus, type HubEvent, type PendingMessage, type Task, type TurnStatus,
 } from '../shared/types.ts';
 import type { AgentAdapter, PermissionDecision, PermissionRequest, TurnEvent, TurnResult } from './adapters/types.ts';
 import type { Folder } from './folder.ts';
 import { createMessages } from './messages.ts';
 import { buildPrompt, RULES_FILES } from './prompt.ts';
 import { createRooms, type Ctx } from './rooms.ts';
-import { effortFor } from './router.ts';
-import { createTasks } from './tasks.ts';
+import { effortFor, levelNeeded, modelFor } from './router.ts';
+import { createTasks, roleFor } from './tasks.ts';
 import { createUsage, type Adapters } from './usage.ts';
 
 export type Readiness =
@@ -19,6 +19,8 @@ export type Readiness =
 
 export type SchedulerOptions = {
   adapters: Adapters;
+  /** The models known for a product, for agents whose model is `auto`. */
+  models?(platform: string): Parameters<typeof modelFor>[0];
   folder: Pick<Folder, 'isOpen' | 'holder' | 'waiting' | 'take' | 'release' | 'next'>;
   /** The hub's address, once it listens. */
   hubUrl(): string;
@@ -262,7 +264,7 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
     const adapter = adapters.get(agent.platform)!;
     const begun = begin(run, start);
     if (!begun) return;
-    const { prompt, task, sessionId } = begun;
+    const { prompt, task, sessionId, failures } = begun;
     const turn = run.turn!;
 
     const over = new AbortController();
@@ -270,7 +272,7 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
     try {
       result = await adapter.runTurn({
         agentId, sessionId, prompt, cwd: rooms.get(roomId).projectPath, access: task && turn.folderTurn !== undefined ? 'write' : 'read',
-        model: agent.model ?? undefined, effort: effortFor(agent.effort, task?.size ?? null),
+        model: agent.model === AUTO_MODEL ? autoModel(agent, task, failures) : (agent.model ?? undefined), effort: effortFor(agent.effort, task?.size ?? null),
         hubUrl: options.hubUrl(), token: tokenOf(agentId), signal: run.stop.signal,
         onEvent: (event) => {
           if (!over.signal.aborted) attempt('Recording what an agent did', () => record(run, event));
@@ -287,6 +289,12 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
     over.abort();
     clearTimeout(run.grace);
     if (db.sql.isOpen) await finish(run, result);
+  }
+
+  /** Questions get a standard model. After a failure the product's default gets a try, because the account may lack the other one. */
+  function autoModel({ platform, level }: Agent, task: Task | undefined, failures: number): string | undefined {
+    if (failures > 0) return undefined;
+    return modelFor(options.models?.(platform) ?? [], task ? levelNeeded(roleFor(task.status), task.size) : 'standard', level);
   }
 
   function begin(run: Run, { task: chosen, claim, folderTurn, reminder }: Start) {
@@ -319,8 +327,8 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
       tasks.renew(agentId);
       announce(turn.id);
       run.turn = turn;
-      const { sessionId } = selectSession.get(agentId) as { sessionId: string | null };
-      return { prompt: text, task, sessionId: sessionId ?? undefined };
+      const { sessionId, failures } = selectSession.get(agentId) as { sessionId: string | null; failures: number };
+      return { prompt: text, task, sessionId: sessionId ?? undefined, failures };
     });
   }
 
@@ -498,7 +506,8 @@ export function createScheduler(ctx: Ctx, options: SchedulerOptions): Scheduler 
     },
     resume(agentId) {
       return db.tx(() => {
-        const { status, roomId } = rooms.agent(agentId);
+        const { status, roomId, name, isRemoved } = rooms.agent(agentId);
+        if (isRemoved) throw new HubError('conflict', `${name} was removed from this room. Add a new agent instead.`);
         if (status === 'idle' || status === 'working') return rooms.agent(agentId);
         setFailures.run(0, agentId);
         retryAt.delete(agentId);

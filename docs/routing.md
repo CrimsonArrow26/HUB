@@ -8,6 +8,7 @@ The hub decides with fixed rules, not by asking a model. Routing therefore costs
 
 **Agent level**, set per agent: `light`, `standard` or `strong`.
 - It belongs to the model, not the company. Two Claude agents can be a strong one on Opus and a light one on Haiku.
+- With the model `auto`, the hub also picks the model for each turn, and the level is the strongest it may use. See "The model setting `auto`".
 - The hub suggests a level for models named in the agent's definition. Any other model starts as `standard`. You can change it at any time.
 
 **Task size**, set by the planner: `light`, `standard` or `major`.
@@ -85,6 +86,16 @@ A helper gets one open question at a time and an agent can have two waiting. A q
 ## Effort
 
 An agent's effort is a fixed value or `auto`. With `auto`, light tasks use low effort, standard tasks medium and major tasks high, where the product supports it.
+
+## The model setting `auto`
+
+An agent you add without naming a model gets `auto`, if its definition marks models for it. Each turn uses the model at the level the stage needs, up to the agent's own level. So one Claude agent writes docs with Haiku, builds a feature with Sonnet and a major change with Opus.
+
+- In routing, such an agent counts at the level the work needs. It never has too strong a model for light work.
+- Questions, which have no task, use the standard model.
+- After a failed turn, the retry uses the product's default model, because the account may not have the chosen one.
+- `/model claude auto` turns it on, `/model claude default` leaves the choice to the product and `/model claude opus` fixes one. `/level claude standard` keeps an `auto` agent from using anything stronger.
+- Changing the model during a conversation makes the product read it again, which costs some usage once.
 
 ## Setting the model
 

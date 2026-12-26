@@ -30,7 +30,10 @@ export type Rooms = {
   updateAgent(agentId: string, changes: ModelSettings): Agent;
   /** Call `tasks.route` afterwards, in the same transaction, unless the change is only between idle and working. */
   setAgentStatus(agentId: string, status: AgentStatus, reason?: string | null): Agent;
+  /** Frees the name of a stopped agent. What it wrote and did stays. */
+  removeAgent(agentId: string): Agent;
   agent(agentId: string): Agent;
+  /** Removed ones too, to put names to what they did. */
   agents(roomId: string): Agent[];
   /** Ignores letter case. */
   agentByName(roomId: string, name: string): Agent;
@@ -56,7 +59,7 @@ const EFFORT = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
 const ROOM_COLUMNS = `id, name, project_path AS projectPath, goal, paused_reason AS pausedReason, turn_limit AS turnLimit,
   message_limit AS messageLimit, turn_timeout_ms AS turnTimeoutMs, turns_used AS turnsUsed,
   messages_without_progress AS messagesWithoutProgress, created_at AS createdAt`;
-const AGENT_COLUMNS = `id, room_id AS roomId, name, platform, roles, mode, status, status_reason AS statusReason,
+const AGENT_COLUMNS = `id, room_id AS roomId, coalesce(removed_as, name) AS name, removed_as IS NOT NULL AS isRemoved, platform, roles, mode, status, status_reason AS statusReason,
   model, effort, level,
   (SELECT max(limited_until) FROM usage WHERE usage.platform = agents.platform) AS limitedUntil,
   last_seen_at AS lastSeenAt, last_task_at AS lastTaskAt, created_at AS createdAt`;
@@ -74,6 +77,7 @@ export function createRooms({ db, events, now, newId }: Ctx): Rooms {
     'INSERT INTO agents (id, room_id, name, platform, roles, mode, model, effort, level, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const updateModel = db.sql.prepare('UPDATE agents SET model = ?, effort = ?, level = ? WHERE id = ?');
+  const markRemoved = db.sql.prepare("UPDATE agents SET removed_as = name, name = '~' || id WHERE id = ?");
   const updateStatus = db.sql.prepare('UPDATE agents SET status = ?, status_reason = ? WHERE id = ?');
   const restartWaits = db.sql.prepare('UPDATE tasks SET assigned_at = ? WHERE room_id = ? AND holder_id IS NULL AND assigned_at IS NOT NULL');
   const selectAgent = db.sql.prepare(`SELECT ${AGENT_COLUMNS} FROM agents WHERE id = ?`);
@@ -103,7 +107,7 @@ export function createRooms({ db, events, now, newId }: Ctx): Rooms {
 
   function toAgent(row: Record<string, unknown>): Agent {
     const limitedUntil = row.limitedUntil !== null && Number(row.limitedUntil) > now() ? Number(row.limitedUntil) : null;
-    return { ...row, limitedUntil, roles: JSON.parse(String(row.roles)) } as Agent;
+    return { ...row, isRemoved: row.isRemoved === 1, limitedUntil, roles: JSON.parse(String(row.roles)) } as Agent;
   }
 
   function announced(agentId: string): Agent {
@@ -201,10 +205,19 @@ export function createRooms({ db, events, now, newId }: Ctx): Rooms {
         return announced(agentId);
       });
     },
+    removeAgent(agentId) {
+      return db.tx(() => {
+        const { name, status, isRemoved } = agent(agentId);
+        if (isRemoved) return agent(agentId);
+        if (status !== 'stopped') throw new HubError('conflict', `Stop ${name} before you remove it.`);
+        markRemoved.run(agentId);
+        return announced(agentId);
+      });
+    },
     agentByName(roomId, name) {
       const row = selectByName.get(roomId, name);
       if (row) return toAgent(row);
-      const names = agents(roomId).map((known) => known.name).join(', ');
+      const names = agents(roomId).filter(({ isRemoved }) => !isRemoved).map((known) => known.name).join(', ');
       throw new HubError('not_found', `There is no agent called "${name}" in this room. Agents here: ${names || 'none'}.`);
     },
     seen(agentId) {

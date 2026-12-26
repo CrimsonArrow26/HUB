@@ -8,8 +8,11 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 
 ## Next run: after the next major change
 
-- The arrow keys in the dashboard came after the last full run. Its own tests and the real program were checked.
+- The web page Agents: Remove agent, and the model `auto` in both forms, at 375 and 1280.
+- `auto` with a major task (Claude on Opus), and with Codex.
 - A request for changes typed as plain text, with the real agents: it should become tasks.
+
+Run on 2026-12-26, after removing agents and the model `auto`: full `npm test` (821 of 821), and a light docs task with the real Claude and Antigravity, planned by Sonnet and built by Gemini Helium up to a command that waited for approval.
 
 Run on 2026-12-26, after the live dashboard: full `npm test` (816 of 816), and the dashboard at 120 by 36 while the real Claude and Antigravity answered `@all`, with the window left and chosen again.
 

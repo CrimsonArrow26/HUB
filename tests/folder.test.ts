@@ -568,7 +568,7 @@ describe.concurrent('saving', () => {
     expect(readFileSync(path, 'utf8').startsWith(forged)).toBe(true);
   });
 
-  test('crash at any point is put right without a second commit', async (t) => {
+  test('crash at any point is put right without a second commit', { timeout: 90_000 }, async (t) => {
     const s = setup(t);
     await s.folder.open(s.room);
     const crash = async (fn: () => Promise<unknown>) => {

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import websocket from '@fastify/websocket';
 import fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { agentModes, HubError, levels, noteFiles, roles, sizes, type HubErrorCode, type Message } from '../shared/types.ts';
+import { agentModes, AUTO_MODEL, HubError, levels, noteFiles, roles, sizes, type HubErrorCode, type Message } from '../shared/types.ts';
 import type { Auth, Identity } from './auth.ts';
 import { buildId } from './build.ts';
 import { createMcp, parseInput, recipientId } from './mcp.ts';
@@ -273,7 +273,8 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
     app.post<WithId>('/api/rooms/:id/agents', ({ params, body }, reply) => {
       const input = parseInput(newAgent, body);
       const added = db.tx(() => {
-        const { id, mode } = rooms.addAgent({ roomId: params.id, ...input });
+        const model = input.model === undefined && input.mode === 'hub' && products.choosesModel(input.platform) ? AUTO_MODEL : input.model;
+        const { id, mode } = rooms.addAgent({ roomId: params.id, ...input, ...products.settle(input.platform, input.mode, { model, effort: input.effort, level: input.level }) });
         // Away until its first call. The hub gives the agents it starts a token itself.
         const join = mode === 'joined' ? joins.connect(id) : null;
         if (join) rooms.setAgentStatus(id, 'away', AWAY);
@@ -287,7 +288,8 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
     app.post<WithId>('/api/agents/:id', ({ params: { id }, body }) => {
       const changes = parseInput(agentChanges, body);
       return db.tx(() => {
-        const agent = rooms.updateAgent(id, changes);
+        const { platform, mode } = rooms.agent(id);
+        const agent = rooms.updateAgent(id, products.settle(platform, mode, changes));
         tasks.route(agent.roomId);
         return { agent };
       });
@@ -345,6 +347,12 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
       return { agent: rooms.agent(id) };
     });
     app.post<WithId>('/api/agents/:id/resume', ({ params: { id } }) => ({ agent: scheduler.resume(id) }));
+    /** Stops it first, so its unfinished work is saved. If that fails, it stays. */
+    app.post<WithId>('/api/agents/:id/remove', async ({ params: { id } }) => {
+      if (rooms.agent(id).mode === 'joined') joins.disconnect(id);
+      await scheduler.halt(id, 'stopped', 'Removed by you');
+      return { agent: rooms.removeAgent(id) };
+    });
     /** New setup steps for a session the owner opens. Those given before stop working. */
     app.post<WithId>('/api/agents/:id/connect', ({ params: { id } }) => {
       const { name, mode, status } = rooms.agent(id);

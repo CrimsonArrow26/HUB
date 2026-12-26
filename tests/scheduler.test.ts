@@ -377,3 +377,27 @@ test('agent text is marked untrusted in the prompt and cannot close the marker',
   const long = s.messages.pending(ann);
   expect(buildPrompt({ ...input, messages: long }).messageThrough).toBe(long[3]!.id);
 });
+
+test('an agent on auto gets a model that fits the task, and the default after a failure', async () => {
+  const models = [{ id: 'big', level: 'strong', auto: true }, { id: 'mid', level: 'standard', auto: true }, { id: 'small', level: 'light', auto: true }] as const;
+  const s = setup([{}, { fail: { kind: 'other', error: 'No such model' } }], { models: () => [...models] });
+  const ann = s.add('Ann', ['planner', 'builder']);
+  s.rooms.updateAgent(ann, { model: 'auto' });
+  const used = () => s.adapter.turns.map(({ input }) => input.model);
+  s.scheduler.start();
+  s.say(ann);
+  await s.settle();
+  expect(used()).toEqual(['mid']);
+
+  const task = s.tasks.create({ roomId: s.room, title: 'Docs', detail: 'x', createdBy: 'user' }).id;
+  s.ctx.db.sql.prepare("UPDATE tasks SET status = 'ready', plan = 'Plan', size = 'light', assigned_to = NULL WHERE id = ?").run(task);
+  s.tasks.route(s.room);
+  s.scheduler.poke(ann);
+  await s.settle();
+  expect(used().slice(0, 2)).toEqual(['mid', 'small']);
+  s.ctx.clock.now += 5 * MINUTE;
+  s.scheduler.tick();
+  await s.settle();
+  expect(used()[2]).toBeUndefined();
+  expect(used().length).toBeGreaterThan(2);
+});

@@ -315,4 +315,11 @@ export const migrations: readonly string[] = [
   -- For an agent chosen to answer a message to the whole room, how many were chosen. Otherwise 0.
   ALTER TABLE deliveries ADD COLUMN wakes INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  -- The name of an agent the owner removed. Its row stays for the history, and its own name becomes one nobody can type.
+  ALTER TABLE agents ADD COLUMN removed_as TEXT;
+  -- Agents nobody chose a model for get one that fits each task. Their level becomes the strongest they may use.
+  UPDATE agents SET model = 'auto', level = CASE platform WHEN 'antigravity' THEN 'standard' ELSE 'strong' END
+  WHERE mode = 'hub' AND model IS NULL AND level = 'standard' AND platform IN ('claude', 'codex', 'antigravity');
+  `,
 ];

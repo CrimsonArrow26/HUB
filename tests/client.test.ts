@@ -3,7 +3,7 @@ import { commandList, InputError, runInput } from '../src/cli/commands.ts';
 import { suggest } from '../src/cli/suggest.ts';
 import { createFeed } from '../src/cli/ui/feed.ts';
 import { createApi, type Product, type TurnOutput } from '../src/client/api.ts';
-import { currentStep, duration, usageLines } from '../src/client/describe.ts';
+import { currentStep, duration, nameOf, usageLines } from '../src/client/describe.ts';
 import { connectRoom } from '../src/client/store.ts';
 import { layOut } from '../src/cli/ui/Rich.ts';
 import { turnBlocks } from '../src/client/turns.ts';
@@ -61,6 +61,38 @@ test('what the owner types does the work', async () => {
   await type('/web');
   expect(opened).toEqual([expect.stringMatching(new RegExp(`^${url}/#sign-in=[\\w-]+&room=${room}$`))]);
   expect(client.state()!.tasks).toHaveLength(1);
+});
+
+test('a stopped agent comes back with /add, and a removed one frees its name', async () => {
+  const { type, settle, api, room, rooms, client, messages } = await setup();
+  const names = () => rooms.agents(room).map(({ name, status, isRemoved }) => `${name} ${status}${isRemoved ? ' removed' : ''}`);
+  const product = { id: 'claude', name: 'Claude', isStarted: true, isInstalled: true, models: [], control: { labelText: 'Hub-controlled', needsConfirmation: false } };
+  vi.spyOn(api, 'products').mockResolvedValue({ products: [product], problems: [] } as never);
+  await type('/add claude');
+  await settle();
+  await type('/stop claude');
+  await settle();
+  expect((await type('/add claude')).lines![0]).toContain('claude is back');
+  await settle();
+  expect(names()).toEqual(['claude idle']);
+
+  const { id } = client.state()!.agents[0]!;
+  messages.send({ roomId: room, from: id, to: 'user', text: 'Done' });
+  const { ask } = await type('/remove claude');
+  expect(names()).toEqual(['claude idle']);
+  await ask!.yes();
+  await settle();
+  await expect(type('/resume claude')).rejects.toThrow('no agent called "claude"');
+  await expect(api.resumeAgent(id)).rejects.toThrow('was removed');
+  expect(suggest('/resume ', client.state()!).options).toEqual([]);
+  expect((await type('/add claude')).lines![0]).toContain('Added claude:');
+  await settle();
+  expect(names()).toEqual(['claude stopped removed', 'claude idle']);
+  // What the first one wrote keeps its name, and messages to everyone go only to the second.
+  expect(nameOf(client.state()!, id)).toBe('claude');
+  messages.send({ roomId: room, from: 'user', to: 'all', text: 'Hello' });
+  expect(messages.pending(id)).toEqual([]);
+  expect((await type('/agents')).blocks![0]).toMatchObject({ rows: [expect.anything()] });
 });
 
 test('a window opened during a turn knows since when an agent works, and what it does', async () => {
@@ -125,9 +157,9 @@ test('the list narrows with each letter, then offers what the command needs', as
   const texts = (typed: string) => of(typed).options.map(({ text }) => text);
   expect(texts('/')).toHaveLength(commandList().length);
   const cases: Record<string, string[]> = {
-    '/go': ['/goal '], '/RE': ['/resume ', '/reopen '], '/task': ['/task ', '/tasks'], '/limits': ['/usage'], '/zzz': [],
+    '/go': ['/goal '], '/RE': ['/resume ', '/remove ', '/reopen '], '/task': ['/task ', '/tasks'], '/limits': ['/usage'], '/zzz': [],
     '@': ['@bo ', '@all '], '@B': ['@bo '], '@x': [], 'hello': [], '@bo hi': [], '/goal add': [], '/goal a\n/b': [], '/zzz ': [],
-    '/stop ': ['/stop bo '], '/level bo s': ['/level bo standard ', '/level bo strong '], '/level bo strong ': [], '/model bo ': ['/model bo default '],
+    '/stop ': ['/stop bo '], '/level bo s': ['/level bo standard ', '/level bo strong '], '/level bo strong ': [], '/model bo ': ['/model bo auto ', '/model bo default '],
     '/notes l': ['/notes local '], '/assign ': [`/assign ${id.slice(0, 6)} `], '/reopen ': [], '/add ': ['/add claude ', '/add codex '], '/add claude ': [],
   };
   for (const [typed, expected] of Object.entries(cases)) expect(texts(typed), typed).toEqual(expected);

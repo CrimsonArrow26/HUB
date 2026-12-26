@@ -226,7 +226,7 @@ export function createMcp(ctx: Ctx, closing: AbortSignal, services: Pick<Service
           pausedReason: room.pausedReason,
           next: nextSteps(agent, room, claimable, held),
           yourTask: held && { lease: held.lease, ...fullTask(held) },
-          agents: rooms.agents(room.id).map(({ name, roles, platform, level, status }) => ({ name, roles, platform, level, status })),
+          agents: rooms.agents(room.id).filter(({ isRemoved }) => !isRemoved).map(({ name, roles, platform, level, status }) => ({ name, roles, platform, level, status })),
           projectFolder: describeFolder(agent),
           tasks: tasks.list(room.id).map((task) => ({
             id: task.id, title: task.title, status: task.status, size: task.size ?? 'not set',

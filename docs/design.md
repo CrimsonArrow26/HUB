@@ -119,6 +119,7 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 | `/agents`, `/tasks`, `/runs` | List them |
 | `/run <id>` | Follow one command's output; Esc goes back |
 | `/pause`, `/resume`, `/stop <agent>` | Control work |
+| `/remove <agent>` | Take an agent out of the room. Its messages stay, and its name is free |
 | `/terminals` | Fill the window with one pane per working agent |
 | `/level <agent> <level>`, `/model <agent> <model>` | Change an agent's level or model |
 | `/assign <task> <agent>` | Choose the agent for the next stage yourself |

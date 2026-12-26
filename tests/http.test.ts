@@ -254,6 +254,13 @@ test('owner sets levels and models, and assigns a stage', async () => {
   });
   expect(messages.pending(small.id)).toMatchObject([{ taskId: task.id, direct: true }]);
 
+  // An agent whose model nobody chose gets one per task; a named model brings its level.
+  const own = (await api('POST', `/api/rooms/${room}/agents`, { name: 'own', platform: 'claude', roles: ['builder'], mode: 'hub' })).body.agent;
+  expect(own).toMatchObject({ model: 'auto', level: 'strong' });
+  expect((await api('POST', `/api/agents/${own.id}`, { model: 'haiku' })).body.agent).toMatchObject({ model: 'haiku', level: 'light' });
+  expect((await api('POST', `/api/agents/${own.id}`, { model: null })).body.agent).toMatchObject({ model: null, level: 'light' });
+  expect((await api('POST', `/api/agents/${small.id}`, { model: 'auto' })).status).toBe(400);
+
   // A new level can move work that nobody assigned by hand.
   const other = tasks.create({ roomId: room, title: 'Other', detail: 'x', createdBy: 'user' }).id;
   expect(await api('POST', `/api/agents/${big.id}`, { level: 'light', model: null })).toMatchObject({

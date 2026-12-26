@@ -7,7 +7,10 @@ export type Candidate = {
   name: string;
   platform: Platform;
   roles: Role[];
+  /** With `isAuto`, the strongest it can work at. */
   level: Level;
+  /** Its model is chosen for each task, so it can also work at any lower level. */
+  isAuto?: boolean;
   /** `out` is paused, failed or away, and may come back. Leave stopped agents out of the list. */
   state: 'free' | 'busy' | 'out';
   /** Its fullest limit, or null if it doesn't report any. */
@@ -67,18 +70,30 @@ export function effortFor(effort: string | null, size: Size | null): string | un
   return { light: 'low', standard: 'medium', major: 'high' }[size ?? 'standard'];
 }
 
+/**
+ * The product's model for one turn of an agent whose model is `auto`: at the level the work needs, or the closest below
+ * it, and never above `highest`. Undefined, the product's default, if the hub knows none.
+ */
+export function modelFor(models: { id: string; level: Level; auto?: boolean }[], needed: Level, highest: Level): string | undefined {
+  const most = Math.min(levels.indexOf(needed), levels.indexOf(highest));
+  const known = models.filter(({ auto }) => auto).toSorted((a, b) => levels.indexOf(b.level) - levels.indexOf(a.level));
+  return (known.find(({ level }) => levels.indexOf(level) <= most) ?? known.at(-1))?.id;
+}
+
+const fitted = (agent: Candidate, wanted: Level): Candidate => (agent.isAuto && rank(agent) > levels.indexOf(wanted) ? { ...agent, level: wanted } : agent);
+
 /** Chooses who does a stage, by the rules in docs/routing.md. The order of `agents` makes no difference. */
 export function pickAgent(stage: Stage, agents: Candidate[]): Choice {
   const { role, builder, passedOver = [] } = stage;
   const checking = role === 'reviewer' || role === 'tester';
-  const suitable = agents.filter((agent) => agent.roles.includes(role) && !(checking && agent.id === builder?.id));
+  const wanted = levelNeeded(role, stage.size);
+  const suitable = agents.map((agent) => fitted(agent, wanted)).filter((agent) => agent.roles.includes(role) && !(checking && agent.id === builder?.id));
   if (suitable.length === 0) {
     const others = agents.some((agent) => agent.roles.includes(role));
     const reason = others ? `The only ${role} built this task, and nobody checks their own work.` : `No agent here is a ${role}.`;
     return { agentId: null, reason, missing: 'role', waitUntil: null };
   }
 
-  const wanted = levelNeeded(role, stage.size);
   const strongest = levels[Math.max(...suitable.map(rank))]!;
   const belowLevel = levels.indexOf(strongest) < levels.indexOf(wanted);
   const needed = belowLevel ? strongest : wanted;
@@ -113,7 +128,7 @@ export function pickAgent(stage: Stage, agents: Candidate[]): Choice {
       (a.id < b.id ? -1 : 1),
   )[0]!;
 
-  const why = [`${chosen.name}: ${chosen.level}`];
+  const why = [`${chosen.name}: ${chosen.level}${chosen.isAuto ? ' model' : ''}`];
   if (chosen === previous) why.push('built this task');
   else if (belowLevel) why.push(`the strongest ${role} here, though this work suits a ${wanted} one`);
   else if (chosen.level !== needed) why.push(`no ${needed} ${role} is free`);
@@ -128,7 +143,7 @@ export function pickAgent(stage: Stage, agents: Candidate[]): Choice {
 
 /** A free agent for a read-only question, or null. Strong agents are never interrupted for one. */
 export function pickHelper(askerId: string, agents: Candidate[]): Candidate | null {
-  const helpers = agents.filter(
+  const helpers = agents.map((agent) => fitted(agent, 'light')).filter(
     (agent) => agent.id !== askerId && isFree(agent) && !isFull(agent) && agent.level !== 'strong',
   );
   return (

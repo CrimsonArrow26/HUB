@@ -229,14 +229,14 @@ const isStarted = ({ connect }: AgentDefinition) => connect === 'native' || conn
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
-/** The same for the same definition, whatever the order of its fields. */
+/** The same for the same definition, whatever the order of its fields. Which models `auto` picks from says nothing about control. */
 export function definitionDigest(definition: AgentDefinition): string {
   const sorted = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(sorted);
     if (typeof value !== 'object' || value === null) return value;
     return Object.entries(value).filter(([, item]) => item !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, item]) => [key, sorted(item)]);
   };
-  return sha256(JSON.stringify(sorted(definition)));
+  return sha256(JSON.stringify(sorted({ ...definition, models: definition.models.map(({ id, level }) => ({ id, level })) })));
 }
 
 function subjectOf(definition: AgentDefinition, installed: Installed): Subject {

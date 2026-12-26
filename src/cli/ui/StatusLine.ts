@@ -8,6 +8,7 @@ import { colourOf } from './Rich.ts';
 
 export function StatusLine({ state, columns }: { state: RoomState; columns: number }) {
   const { room, agents, connection } = state;
+  const active = agents.filter(({ status }) => status !== 'stopped');
   const running = state.runs.filter(({ status }) => status === 'running').length;
   const parts = [
     folderText(state, state.folder),
@@ -17,9 +18,9 @@ export function StatusLine({ state, columns }: { state: RoomState; columns: numb
   ];
   return h(Box, { flexDirection: 'column', width: columns },
     room.pausedReason !== null ? h(Text, { color: 'yellow' }, `Paused: ${safeText(room.pausedReason).replace(/\.$/, '')}. /resume to go on`) : null,
-    agents.length === 0
+    active.length === 0
       ? h(Text, { dimColor: true }, 'No agents. /add <agent> adds one')
-      : h(Text, null, ...agents.filter(({ status }) => status !== 'stopped').flatMap((agent, index) => {
+      : h(Text, null, ...active.flatMap((agent, index) => {
           const limit = fullest(state.usage.find(({ agentId }) => agentId === agent.id));
           const used = agent.limitedUntil !== null ? ' limit reached' : limit ? ` ${Math.round(limit.usedPercent)}%` : '';
           return [

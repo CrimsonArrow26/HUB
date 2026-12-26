@@ -29,7 +29,7 @@ export type RoomSnapshot = {
   workingSince: Record<string, number>; seq: number;
 };
 export type Product = {
-  id: string; name: string; isStarted: boolean; isInstalled: boolean; models: { id: string; level: Level }[];
+  id: string; name: string; isStarted: boolean; isInstalled: boolean; /** Those with `auto` are the ones the model setting "auto" chooses from. */ models: { id: string; level: Level; auto?: boolean }[];
   notice: string | null; signIn: string | null; control: AgentControl; isBeingChecked: boolean; checkProblem: string | null;
 };
 export type JoinSteps = {
@@ -101,6 +101,7 @@ export function createApi({ url, token }: { url: string; token: string }) {
     pauseAgent: (id: string) => post<object>(`/api/agents/${at(id)}/pause`),
     stopAgent: (id: string) => post<object>(`/api/agents/${at(id)}/stop`),
     resumeAgent: (id: string) => post<object>(`/api/agents/${at(id)}/resume`),
+    removeAgent: (id: string) => post<object>(`/api/agents/${at(id)}/remove`),
     connectAgent: (id: string) => post<{ join: JoinSteps }>(`/api/agents/${at(id)}/connect`).then(({ join }) => join),
     disconnectAgent: (id: string) => post<object>(`/api/agents/${at(id)}/disconnect`),
     decide: (id: string, decision: 'approve' | 'deny', more: { always?: boolean; reason?: string } = {}) =>

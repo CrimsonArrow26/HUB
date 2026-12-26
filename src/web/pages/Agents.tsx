@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { duration, statusWords, usageLines } from '../../client/describe.ts';
-import { levels, type Agent, type Level } from '../../shared/types.ts';
-import type { JoinSteps } from '../../client/api.ts';
+import { duration, present, statusWords, usageLines } from '../../client/describe.ts';
+import { AUTO_MODEL, levels, type Agent, type Level } from '../../shared/types.ts';
+import type { JoinSteps, Product } from '../../client/api.ts';
 import type { RoomProps } from '../App.tsx';
 import { Button, Confirm, Empty, Field, Overlay, PageHead, Problem, useAction, useLoad, useNow } from '../ui.tsx';
 import { Join } from './AddAgent.tsx';
 
 export function Agents({ api, state }: RoomProps) {
-  const { room, agents } = state;
+  const { room } = state;
+  const agents = present(state);
   const { value } = useLoad(() => api.products(), agents.map(({ id, status }) => id + status).join());
   const [open, setOpen] = useState<string | null>(null);
   const now = useNow();
@@ -47,12 +48,13 @@ export function Agents({ api, state }: RoomProps) {
   );
 }
 
-type PanelProps = Pick<RoomProps, 'api'> & { agent: Agent; models: { id: string; level: Level }[]; onClose(): void };
+type PanelProps = Pick<RoomProps, 'api'> & { agent: Agent; models: Product['models']; onClose(): void };
 function AgentPanel({ api, agent, models, onClose }: PanelProps) {
   const [model, setModel] = useState(agent.model ?? '');
   const [effort, setEffort] = useState(agent.effort ?? '');
   const [level, setLevel] = useState<Level>(agent.level);
   const [isStopping, setStopping] = useState(false);
+  const [isRemoving, setRemoving] = useState(false);
   const [steps, setSteps] = useState<JoinSteps | null>(null);
   const saving = useAction();
   const work = useAction();
@@ -68,6 +70,13 @@ function AgentPanel({ api, agent, models, onClose }: PanelProps) {
       </Confirm>
     );
   }
+  if (isRemoving) {
+    return (
+      <Confirm title={`Remove ${agent.name}?`} confirm="Remove agent" onClose={() => setRemoving(false)} onConfirm={() => api.removeAgent(agent.id)}>
+        <p>It leaves this room for good, and its name is free again. Its messages and saved work stay.</p>
+      </Confirm>
+    );
+  }
   return (
     <Overlay title={agent.name} kind="side" onClose={onClose}>
       <form className="stack" onSubmit={(event) => {
@@ -76,15 +85,16 @@ function AgentPanel({ api, agent, models, onClose }: PanelProps) {
       }}>
         {!isJoined && (
           <>
-            <Field label="Model" hint="Empty means the product's default. It applies from the next turn.">
+            <Field label="Model" hint={'"auto" fits the model to each task. Empty means the product\'s default. It applies from the next turn.'}>
               {(props) => (
                 <>
                   <input {...props} list="models" spellCheck={false} value={model} onChange={(event) => {
                     setModel(event.target.value);
-                    const known = models.find(({ id }) => id === event.target.value);
+                    const isAuto = event.target.value.trim() === AUTO_MODEL;
+                    const known = isAuto ? models.filter(({ auto }) => auto).toSorted((a, b) => levels.indexOf(b.level) - levels.indexOf(a.level))[0] : models.find(({ id }) => id === event.target.value);
                     if (known) setLevel(known.level);
                   }} />
-                  <datalist id="models">{models.map(({ id }) => <option key={id} value={id} />)}</datalist>
+                  <datalist id="models">{models.some(({ auto }) => auto) && <option value={AUTO_MODEL} />}{models.map(({ id }) => <option key={id} value={id} />)}</datalist>
                 </>
               )}
             </Field>
@@ -93,7 +103,7 @@ function AgentPanel({ api, agent, models, onClose }: PanelProps) {
             </Field>
           </>
         )}
-        <Field label="Level" hint="Strong agents get planning and major work. Light ones get small tasks and lookups.">
+        <Field label="Level" hint={model.trim() === AUTO_MODEL ? 'The strongest model the hub may choose.' : 'Strong agents get planning and major work. Light ones get small tasks and lookups.'}>
           {(props) => <select {...props} value={level} onChange={(event) => setLevel(event.target.value as Level)}>{levels.map((known) => <option key={known}>{known}</option>)}</select>}
         </Field>
         <Problem text={saving.problem} />
@@ -105,7 +115,8 @@ function AgentPanel({ api, agent, models, onClose }: PanelProps) {
           {canResume ? <Button isBusy={work.isBusy} onClick={() => void work.run(() => api.resumeAgent(agent.id))}>Resume agent</Button>
             : <Button isBusy={work.isBusy} onClick={() => void work.run(() => api.pauseAgent(agent.id))}>Pause agent</Button>}
           {isJoined && <Button isBusy={work.isBusy} onClick={() => void work.run(async () => setSteps(await api.connectAgent(agent.id)))}>Show new setup steps</Button>}
-          {agent.status !== 'stopped' && <Button kind="danger" onClick={() => setStopping(true)}>{isJoined ? 'Disconnect session' : 'Stop agent'}</Button>}
+          {agent.status !== 'stopped' ? <Button kind="danger" onClick={() => setStopping(true)}>{isJoined ? 'Disconnect session' : 'Stop agent'}</Button>
+            : <Button kind="danger" onClick={() => setRemoving(true)}>Remove agent</Button>}
         </div>
         <Problem text={work.problem} />
       </section>

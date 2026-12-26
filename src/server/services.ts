@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HubError, type AgentControl } from '../shared/types.ts';
+import { AUTO_MODEL, HubError, levels, type AgentControl, type AgentMode } from '../shared/types.ts';
 import { createAcpAdapter, type AcpAdapter } from './adapters/acp.ts';
 import { createAntigravityAdapter } from './adapters/antigravity.ts';
 import { createClaudeAdapter } from './adapters/claude.ts';
@@ -16,7 +16,7 @@ import { createFiles, type Files } from './files.ts';
 import { createFolder, type Folder } from './folder.ts';
 import { hubTools } from './mcp.ts';
 import { createJoins, type Joins } from './join.ts';
-import { createRooms, type Ctx } from './rooms.ts';
+import { createRooms, type Ctx, type ModelSettings } from './rooms.ts';
 import { nextTurn } from './router.ts';
 import { createScheduler, type Readiness, type Scheduler } from './scheduler.ts';
 import { createTerminal, type Terminal } from './terminal.ts';
@@ -44,6 +44,10 @@ export type Products = {
   check(id: string, model?: string): void;
   /** Accepts that a product keeps its own permissions. `seen` is what the owner was looking at. */
   confirm(id: string, seen: string): Promise<AgentControl>;
+  /** Whether the hub knows models of this product to choose from. */
+  choosesModel(id: string): boolean;
+  /** Adds the level that suits the model, unless one is given. */
+  settle(id: string, mode: AgentMode, settings: ModelSettings): ModelSettings;
   /** Agent definition files that could not be used. */
   problems: { file: string; message: string }[];
 };
@@ -106,6 +110,7 @@ export function createServices(ctx: Ctx & { auth: Auth }, options: ServiceOption
 
   const scheduler: Scheduler = createScheduler(ctx, {
     adapters, folder, hubUrl,
+    models: (platform) => definitions.get(platform)?.models ?? [],
     issueToken: auth.issueAgent,
     mayStart: options.adapters ? undefined : mayStart,
     onPermission: approvals.permission,
@@ -136,6 +141,14 @@ export function createServices(ctx: Ctx & { auth: Auth }, options: ServiceOption
   const checkProblems = new Map<string, string>();
 
   const products: Products = {
+    settle(platform, mode, { model, level, ...rest }) {
+      const models = mode === 'hub' ? (definitions.get(platform)?.models ?? []) : [];
+      const top = levels.findLast((known) => models.some((entry) => entry.auto && entry.level === known));
+      if (model === AUTO_MODEL && !top) throw new HubError('invalid', `The hub can't choose models for "${platform}". Name one, or use the product's default.`);
+      const suggested = model === AUTO_MODEL ? top : models.find(({ id }) => id === model)?.level;
+      return { ...rest, ...(model !== undefined && { model }), ...((level ?? suggested) && { level: level ?? suggested }) };
+    },
+    choosesModel: (platform) => definitions.get(platform)?.models.some(({ auto }) => auto) ?? false,
     problems: definitions.problems,
     list: () =>
       Promise.all(definitions.list().map(async (definition) => {

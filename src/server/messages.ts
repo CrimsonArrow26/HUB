@@ -53,7 +53,7 @@ export function createMessages(ctx: Ctx): Messages {
         }
 
         const id = Number(insertMessage.run(roomId, from, to, text, taskId ?? null, now()).lastInsertRowid);
-        const recipients = agentIds.filter((agentId) => agentId === to || (to === 'all' && agentId !== from));
+        const recipients = rooms.agents(roomId).filter(({ id: agentId, isRemoved }) => agentId === to || (to === 'all' && agentId !== from && !isRemoved)).map((agent) => agent.id);
         for (const agentId of recipients) insertDelivery.run(agentId, id, wake.includes(agentId) ? wake.length : 0);
         if (fromAgent && recipients.length > 0) countMessage.run(roomId);
 

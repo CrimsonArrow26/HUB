@@ -103,7 +103,7 @@ Built-in ones ship in `src/agents/`. Yours go in `<data folder>/agents/*.json` a
 - The hub runs only the program named here, without a shell. Projects can't supply definitions, so a cloned repo can't make the hub run something.
 - `command` is a full path or a bare name, and is needed for `native` and `acp`. Unknown fields are reported as mistakes.
 - `signIn` is optional: the command shown when the agent needs you to sign in.
-- `models` is optional: a list of `{ "id", "level" }` that suggests a level for each model.
+- `models` is optional: a list of `{ "id", "level", "auto"? }` that suggests a level for each model. The model setting `auto` chooses between those with `"auto": true`; mark one per level.
 - `notice` appears when the agent is added. Use it for data collection by free models.
 - `/add` lists what is defined and installed. Showing the public ACP registry with install commands is not built.
 - The hub never downloads or installs an agent. It shows the command and you run it.

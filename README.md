@@ -97,6 +97,8 @@ Approve or deny commands as they come up, in the terminal, or in a window with `
 | `/tasks`, `/runs`, `/usage`, `/notes` | See tasks, commands, usage limits and shared notes |
 | `/terminals` | See one pane per working agent |
 | `/pause`, `/resume` | Pause and resume the room |
+| `/add claude`, `/stop claude`, `/remove claude` | Add an agent or bring a stopped one back, stop it, or take it out of the room and free its name |
+| `/model claude auto` | Fit the model to each task: small ones for docs, the strongest for major work. This is the default |
 | `/notes local` | Keep the shared notes out of Git |
 | `/dashboard` | Show tasks, agents, commands and activity as panels. The same command goes back |
 | `/app` | Open the graphical interface in a window of its own |
@@ -168,7 +170,7 @@ All on one PC, on 2026-12-26.
 
 | What | Result |
 |---|---|
-| Automated tests, with fake agents | 816 of 816 pass |
+| Automated tests, with fake agents | 821 of 821 pass |
 | A real hub killed 20 times during work | No message lost, no work accepted twice, no command run twice, one commit per task |
 | Agent check: Claude Code 2.1.358, Codex 0.167.0-alpha.3.2, Antigravity 1.6.4 | All pass all 6 steps as **Hub-controlled** |
 | Agent check: OpenCode 2.6.7 | **Own permissions** as it comes, **Hub-controlled** with the setup in `docs/agents.md` |

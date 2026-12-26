@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Api, JoinSteps, Product } from '../../client/api.ts';
+import { present } from '../../client/describe.ts';
 import { levels, roles, type Level, type Role } from '../../shared/types.ts';
 import type { RoomProps } from '../App.tsx';
 import { Button, Confirm, CopyText, Field, Loading, PageHead, Problem, useAction, useLoad } from '../ui.tsx';
@@ -8,7 +9,8 @@ const OWN = 'session';
 const NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/i;
 
 export function AddAgent({ api, state }: RoomProps) {
-  const { room, agents } = state;
+  const { room } = state;
+  const agents = present(state);
   const { value, problem, reload } = useLoad(() => api.products(), api);
   const isChecking = value?.products.some(({ isBeingChecked }) => isBeingChecked) ?? false;
   useEffect(() => {
@@ -34,7 +36,8 @@ export function AddAgent({ api, state }: RoomProps) {
   const [steps, setSteps] = useState<JoinSteps | null>(null);
   const { run, isBusy, problem: refused } = useAction();
   const name = typedName ?? suggested;
-  const level = typedLevel ?? product?.models.find((known) => known.id === model)?.level ?? 'standard';
+  const isAuto = !model.trim() && (product?.models.some(({ auto }) => auto) ?? false);
+  const level = typedLevel ?? product?.models.find((known) => known.id === model)?.level ?? (isAuto ? levels.findLast((known) => product?.models.some((entry) => entry.auto && entry.level === known)) : undefined) ?? 'standard';
   const wrongName = !NAME.test(name) ? 'Use 1 to 32 letters, digits, "-" and "_", starting with a letter or digit.' : taken(name) ? `This room already has an agent called "${name}".` : null;
   const back = `#/room/${room.id}/agents`;
 
@@ -107,11 +110,11 @@ export function AddAgent({ api, state }: RoomProps) {
             {isTouched && chosenRoles.length === 0 && <p className="problem" role="alert">Choose at least one role.</p>}
           </fieldset>
           {product && (
-            <Field label="Model (optional)" hint="Empty means the product's default.">
+            <Field label="Model (optional)" hint={product.models.some(({ auto }) => auto) ? 'Empty lets the hub fit the model to each task.' : "Empty means the product's default."}>
               {(props) => <><input {...props} list="add-models" spellCheck={false} value={model} onChange={(event) => setModel(event.target.value)} /><datalist id="add-models">{product.models.map((known) => <option key={known.id} value={known.id} />)}</datalist></>}
             </Field>
           )}
-          <Field label="Level" hint="Strong agents get planning and major work. Light ones get small tasks and lookups.">
+          <Field label="Level" hint={isAuto ? 'The strongest model the hub may choose.' : 'Strong agents get planning and major work. Light ones get small tasks and lookups.'}>
             {(props) => <select {...props} value={level} onChange={(event) => setLevel(event.target.value as Level)}>{levels.map((known) => <option key={known}>{known}</option>)}</select>}
           </Field>
           <Problem text={refused} />

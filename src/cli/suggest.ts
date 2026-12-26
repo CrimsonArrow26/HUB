@@ -1,5 +1,5 @@
 import type { Product } from '../client/api.ts';
-import { isOpenTask, runStatus, shortId, statusWords, taskWords } from '../client/describe.ts';
+import { isOpenTask, present, runStatus, shortId, statusWords, taskWords } from '../client/describe.ts';
 import type { RoomState } from '../client/store.ts';
 import { exactText, safeText } from '../shared/text.ts';
 import { commandList } from './commands.ts';
@@ -73,7 +73,7 @@ function valuesFor(command: string, wanted: string, state: RoomState, products: 
       .toSorted((a, b) => Number(b.isInstalled) - Number(a.isInstalled))
       .map(({ id, name, isInstalled, control }) => ({ label: id, about: `${name}. ${isInstalled ? control.labelText : 'Not installed'}` }));
   }
-  if (wanted === 'agent') return agentsIn(state);
+  if (wanted === 'agent') return agentsIn(state, ['resume', 'remove', 'connect'].includes(command));
   if (wanted === 'task') {
     return state.tasks.filter((task) => command === 'diff' || (command === 'reopen' ? task.status === 'blocked' : isOpenTask(task)))
       .map((task) => ({ label: shortId(task.id), about: `${safeText(task.title).replaceAll('\n', ' ')}. ${taskWords[task.status]}` }));
@@ -87,5 +87,5 @@ function valuesFor(command: string, wanted: string, state: RoomState, products: 
   return wanted.split('|').filter((label) => label !== 'model').map((label) => ({ label, about: '' }));
 }
 
-const agentsIn = ({ agents }: RoomState): Value[] =>
-  agents.filter(({ status }) => status !== 'stopped').map(({ name, status, roles }) => ({ label: name, about: `${statusWords[status]}. ${roles.join(', ')}` }));
+const agentsIn = (state: RoomState, withStopped = false): Value[] =>
+  present(state).filter(({ status }) => withStopped || status !== 'stopped').map(({ name, status, roles }) => ({ label: name, about: `${statusWords[status]}. ${roles.join(', ')}` }));

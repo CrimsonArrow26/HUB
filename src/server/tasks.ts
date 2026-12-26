@@ -1,5 +1,5 @@
 import {
-  HubError, type Agent, type Role, type Size, type Task, type TaskStatus, type Verdict,
+  AUTO_MODEL, HubError, type Agent, type Role, type Size, type Task, type TaskStatus, type Verdict,
 } from '../shared/types.ts';
 import { createLimits } from './limits.ts';
 import { createMessages } from './messages.ts';
@@ -185,7 +185,7 @@ export function createTasks(ctx: Ctx): Tasks {
       const { id, name, platform, roles, level, status, lastTaskAt } = agent;
       const isOut = status === 'paused' || status === 'failed' || status === 'away';
       const state = isOut ? 'out' : status === 'working' || holders.has(id) ? 'busy' : 'free';
-      return { id, name, platform, roles, level, state, limit: limits.fullest(id), lastTaskAt };
+      return { id, name, platform, roles, level, isAuto: agent.model === AUTO_MODEL, state, limit: limits.fullest(id), lastTaskAt };
     });
   }
 
@@ -655,6 +655,11 @@ function released(task: Task): Partial<Task> {
 function expired(task: Task): Partial<Task> {
   const passedOver = !task.assignedByOwner && task.holderId !== null ? [task.holderId] : [];
   return { ...released(task), passedOver };
+}
+
+/** Whose work a task in this status is. */
+export function roleFor(status: TaskStatus): Role {
+  return status === 'planning' ? 'planner' : (stages[status]?.role ?? 'builder');
 }
 
 /** The statuses in which a task waits to be claimed, and who can claim it. */

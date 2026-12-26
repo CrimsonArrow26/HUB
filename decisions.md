@@ -1,5 +1,15 @@
 # Decisions
 
+## 2026-12-26 - The hub picks a model for each task
+- **Choice:** the model setting `auto`, on by default for Claude, Codex and Antigravity. Definitions mark one model per level for it. The agent's level becomes the strongest model it may use.
+- **Why:** routing only chose between agents. With one agent per product, all of them "standard" and on the product's default model, light work ran on the strongest model.
+- **Alternatives:** asking the owner to add one agent per model (more sessions and set-up); a model that chooses the model (costs usage and can't say why).
+- **Trade-off:** changing model during a conversation makes the product read it again once. After a failed turn, the product's default is used.
+
+## 2026-12-26 - A removed agent keeps its row
+- **Choice:** `/remove` marks the agent and frees its name. Its messages, tasks and turns stay.
+- **Alternative:** deleting the row, which would leave history without a name or delete it too.
+
 ## 2026-12-26 - The hub restarts itself after an update
 The owner's window met a hub from before an update and got an error. An id made from the server's own files shows the difference; a version number would have to be raised by hand at every change. A hub with working agents or running commands is left alone, with a notice, as `hub stop` does.
 

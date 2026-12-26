@@ -8,6 +8,9 @@ export type Role = (typeof roles)[number];
 export const agentModes = ['hub', 'joined'] as const;
 export type AgentMode = (typeof agentModes)[number];
 
+/** The model setting that lets the hub pick a model for each task. The agent's level is then the strongest it may use. */
+export const AUTO_MODEL = 'auto';
+
 /** How strong an agent's model is, weakest first. It belongs to the model, not the company. */
 export const levels = ['light', 'standard', 'strong'] as const;
 export type Level = (typeof levels)[number];
@@ -52,6 +55,8 @@ export type Agent = {
   mode: AgentMode;
   status: AgentStatus;
   statusReason: string | null;
+  /** Taken out of the room for good. Only its messages and work still show it, and its name is free. */
+  isRemoved: boolean;
   /** Passed to the product as it is. Null means the product's own choice. */
   model: string | null;
   /** `auto` follows the size of the task. Null means the product's own choice. */

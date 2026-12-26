@@ -1,9 +1,9 @@
 import type { Api, JoinSteps, Product, Sent } from '../client/api.ts';
-import { agentTone, duration, isOpenTask, limitTone, nameOf, runStatus, runTone, shortId, statusWords, taskTone, taskWords, undecided } from '../client/describe.ts';
+import { agentTone, duration, isOpenTask, limitTone, nameOf, present, runStatus, runTone, shortId, statusWords, taskTone, taskWords, undecided } from '../client/describe.ts';
 import { agentColour, parseRich, say, table, type Block, type Span } from '../client/rich.ts';
 import type { RoomState } from '../client/store.ts';
 import { exactText, safeText } from '../shared/text.ts';
-import { levels, noteFiles, roles, type Agent, type Level, type NoteFile, type Role } from '../shared/types.ts';
+import { AUTO_MODEL, levels, noteFiles, roles, type Agent, type Level, type NoteFile, type Role } from '../shared/types.ts';
 
 export type View = { kind: 'feed' } | { kind: 'run'; runId: string } | { kind: 'panes' } | { kind: 'dashboard' };
 export type Result = {
@@ -61,10 +61,11 @@ const commands: Record<string, Command> = {
   agents: {
     usage: '/agents', about: 'List agents, their control and their status',
     async run(_words, _rest, { api, state }) {
-      if (state.agents.length === 0) return { lines: ['No agents yet. Add one with /add <agent>, or connect a session you open with /connect <name>.'] };
+      const agents = present(state);
+      if (agents.length === 0) return { lines: ['No agents yet. Add one with /add <agent>, or connect a session you open with /connect <name>.'] };
       const { products } = await api.products();
       return {
-        blocks: [table(['Agent', 'Status', 'Product', 'Roles', 'Model', 'Control'], state.agents.map((agent) => {
+        blocks: [table(['Agent', 'Status', 'Product', 'Roles', 'Model', 'Control'], agents.map((agent) => {
           const label = agent.mode === 'joined' ? LABEL_JOINED : (products.find(({ id }) => id === agent.platform)?.control.labelText ?? 'Not checked');
           const model = [agent.model ?? 'default model', agent.effort && `effort ${agent.effort}`, agent.level].filter(Boolean).join(', ');
           const reason = agent.statusReason ? `: ${safeText(agent.statusReason)}` : '';
@@ -156,11 +157,27 @@ const commands: Record<string, Command> = {
     },
   },
   stop: {
-    usage: '/stop <agent>', about: 'Stop an agent. Its unfinished work is saved',
+    usage: '/stop <agent>', about: 'Stop an agent. /resume brings it back',
     async run([name], _rest, { api, state }) {
       const { id, mode } = agent(state, name);
       await (mode === 'joined' ? api.disconnectAgent(id) : api.stopAgent(id));
       return {};
+    },
+  },
+  remove: {
+    usage: '/remove <agent>', about: 'Take an agent out of the room and free its name',
+    run([name], _rest, { api, state }) {
+      const found = agent(state, name);
+      return {
+        lines: ['Unfinished work is saved, and its messages stay. To keep the agent for later, use /stop instead.'],
+        ask: {
+          question: `Remove ${found.name} from this room?`,
+          async yes() {
+            await api.removeAgent(found.id);
+            return { lines: [`Removed ${found.name}.`] };
+          },
+        },
+      };
     },
   },
   terminals: { usage: '/terminals', about: 'Fill the window with one pane per working agent. Esc goes back', run: () => ({ view: { kind: 'panes' } }) },
@@ -173,7 +190,7 @@ const commands: Record<string, Command> = {
     },
   },
   model: {
-    usage: '/model <agent> <model|default> [effort]', about: "Change an agent's model",
+    usage: '/model <agent> <model|auto|default> [effort]', about: 'Change the model. auto fits it to each task',
     async run([name, model, effort], _rest, { api, state }) {
       const { id, platform } = agent(state, name);
       if (!model) {
@@ -181,7 +198,7 @@ const commands: Record<string, Command> = {
         return known.length ? { blocks: [table(['Model', 'Level'], known.map((entry) => [entry.id, entry.level]))] } : { lines: ['The hub knows no model names for this product. Type one as the product writes it.'] };
       }
       await api.changeAgent(id, { model: model === 'default' ? null : model, ...(effort && { effort: effort === 'default' ? null : effort }) });
-      return { lines: [`${name} uses ${model === 'default' ? "the product's default model" : model} from its next turn.`] };
+      return { lines: [`${name} uses ${model === 'default' ? "the product's default model" : model === AUTO_MODEL ? 'a model that fits each task' : model} from its next turn.`] };
     },
   },
   assign: {
@@ -210,8 +227,9 @@ const commands: Record<string, Command> = {
   usage: {
     usage: '/usage', about: 'Usage limits of every agent, with reset times',
     run(_words, _rest, { state, now }) {
-      if (state.agents.length === 0) return { lines: ['No agents yet.'] };
-      const rows = state.agents.flatMap(({ id }) => {
+      const agents = present(state);
+      if (agents.length === 0) return { lines: ['No agents yet.'] };
+      const rows = agents.flatMap(({ id }) => {
         const usage = state.usage.find(({ agentId }) => agentId === id);
         const limits = (usage?.limits ?? []).map(({ label, usedPercent, resetsAt, reportedAt }) => [
           safeText(label), { text: `${bar(usedPercent)} ${Math.round(usedPercent)}%`, tone: limitTone(usedPercent) },
@@ -276,7 +294,7 @@ const commands: Record<string, Command> = {
     },
   },
   add: {
-    usage: `/add <agent> [name=<name>] [roles=<${roles.join(',')}>] [model=<model>] [level=<level>]`, about: 'Add an agent the hub starts',
+    usage: `/add <agent> [name=<name>] [roles=<${roles.join(',')}>] [model=<model>] [level=<level>]`, about: 'Add an agent the hub starts, or bring back a stopped one',
     async run([id, ...settings], _rest, context) {
       const { products } = await context.api.products();
       const startable = products.filter((product) => product.isStarted);
@@ -286,6 +304,11 @@ const commands: Record<string, Command> = {
       const product = startable.find((known) => known.id === id.toLowerCase());
       if (!product) throw new InputError(`The hub can't start "${id}". It knows: ${startable.map((known) => known.id).join(', ')}. For a session you open yourself, use /connect <name>.`);
       if (!product.isInstalled) throw new InputError(`${product.name} is not installed on this PC, or the hub can't find it.`);
+      const stopped = present(context.state).find(({ platform, mode, status }) => platform === product.id && mode === 'hub' && status === 'stopped');
+      if (stopped && settings.length === 0) {
+        await context.api.resumeAgent(stopped.id);
+        return { lines: [`${stopped.name} is back, with what it knew and its earlier settings. For another one, use /add ${product.id} name=<name>.`] };
+      }
       const input = agentSettings(product, settings, context.state);
       const add = async (): Promise<Result> => {
         await context.api.addAgent(context.state.room.id, input);
@@ -334,7 +357,7 @@ const commands: Record<string, Command> = {
     usage: '/connect <name> [agent]', about: 'Connect a session you open yourself, in a terminal or an IDE',
     async run([name, platform = 'other'], _rest, { api, state }) {
       if (!name) throw new InputError('Name the session, such as /connect cursor.');
-      const known = state.agents.find((entry) => entry.name.toLowerCase() === name.toLowerCase());
+      const known = present(state).find((entry) => entry.name.toLowerCase() === name.toLowerCase());
       const steps = known
         ? await api.connectAgent(known.id)
         : (await api.addAgent(state.room.id, { name, platform: platform.toLowerCase(), roles: [...roles], mode: 'joined' })).join;
@@ -432,7 +455,8 @@ export function joinLines(name: string, steps: JoinSteps): string[] {
   ];
 }
 
-function agent({ agents }: RoomState, name: string | undefined): Agent {
+function agent(state: RoomState, name: string | undefined): Agent {
+  const agents = present(state);
   const names = agents.map((known) => known.name).join(', ') || 'none yet';
   if (!name) throw new InputError(`Name an agent. Agents here: ${names}.`);
   const found = agents.find((known) => known.name.toLowerCase() === name.replace(/^@/, '').toLowerCase());
@@ -457,11 +481,12 @@ function agentSettings(product: Product, settings: string[], state: RoomState) {
   const wanted = given.roles?.split(',') ?? [...roles];
   const wrong = wanted.find((role) => !roles.includes(role as Role));
   if (wrong !== undefined) throw new InputError(`"${wrong}" is not a role. Roles: ${roles.join(', ')}.`);
-  const level = given.level ?? product.models.find(({ id }) => id === given.model)?.level ?? 'standard';
-  if (!levels.includes(level as Level)) throw new InputError(`Choose a level: ${levels.join(', ')}.`);
+  // The hub picks a level that fits the model.
+  const { level } = given;
+  if (level && !levels.includes(level as Level)) throw new InputError(`Choose a level: ${levels.join(', ')}.`);
   let name = given.name ?? product.id;
-  for (let count = 2; !given.name && state.agents.some((known) => known.name.toLowerCase() === name); count++) name = `${product.id}-${count}`;
-  return { name, platform: product.id, roles: wanted as Role[], mode: 'hub' as const, level: level as Level, ...(given.model && { model: given.model }) };
+  for (let count = 2; !given.name && present(state).some((known) => known.name.toLowerCase() === name); count++) name = `${product.id}-${count}`;
+  return { name, platform: product.id, roles: wanted as Role[], mode: 'hub' as const, ...(level && { level: level as Level }), ...(given.model && { model: given.model }) };
 }
 
 function titleOf(text: string): string {

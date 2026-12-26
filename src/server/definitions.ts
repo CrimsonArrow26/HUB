@@ -20,7 +20,7 @@ const schema = z
     env: z
       .record(z.string().regex(/^[^=\0]+$/, 'must be a variable name without "="'), text)
       .default({}),
-    models: z.array(z.strictObject({ id: filled, level: z.enum(levels) })).default([]),
+    models: z.array(z.strictObject({ id: filled, level: z.enum(levels), auto: z.boolean().optional() })).default([]),
     notice: filled.optional(),
     signIn: filled.optional(),
   })

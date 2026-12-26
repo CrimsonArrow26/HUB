@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  effortFor, largerSize, levelNeeded, nextTurn, pickAgent, pickHelper, type Candidate, type Stage, type Waiting,
+  effortFor, largerSize, levelNeeded, modelFor, nextTurn, pickAgent, pickHelper, type Candidate, type Stage, type Waiting,
 } from '../src/server/router.ts';
 import { roles } from '../src/shared/types.ts';
 
@@ -29,6 +29,29 @@ describe('level needed', () => {
     expect([null, 'light', 'standard', 'major'].map((size) => largerSize(size as Stage['size']))).toEqual(['major', 'standard', 'major', 'major']);
     expect(([null, 'light', 'standard', 'major'] as const).map((size) => effortFor('auto', size))).toEqual(['medium', 'low', 'medium', 'high']);
     expect([effortFor('xhigh', 'light'), effortFor(null, 'major')]).toEqual(['xhigh', undefined]);
+  });
+});
+
+describe('choosing the model', () => {
+  const models = (['light', 'standard', 'strong'] as const).flatMap((level) => [{ id: `other-${level}`, level }, { id: level, level, auto: true }]);
+
+  test('auto takes the model at the level needed, never above the agent\'s own', () => {
+    expect((['light', 'standard', 'strong'] as const).map((needed) => modelFor(models, needed, 'strong'))).toEqual(['light', 'standard', 'strong']);
+    expect(modelFor(models, 'strong', 'standard')).toBe('standard');
+    // Nothing that small: the closest there is.
+    expect(modelFor(models.filter(({ level }) => level !== 'light'), 'light', 'strong')).toBe('standard');
+    expect(modelFor([{ id: 'other', level: 'light' }], 'light', 'strong')).toBeUndefined();
+  });
+
+  test('an auto agent counts at the level the work needs', () => {
+    const big = agent('big', { level: 'strong', isAuto: true });
+    const small = agent('small', { isAuto: true });
+    // Equal for light work, so the one with more of its limit left gets it.
+    expect(pickAgent(stage('builder', 'light'), [big, { ...small, limit: used(10) }])).toMatchObject({ agentId: 'small', reason: 'small: light model, 10% of its limit used (7 days).' });
+    expect(pickAgent(stage('builder', 'light'), [{ ...big, limit: used(10) }, small])).toMatchObject({ agentId: 'big' });
+    expect(pickAgent(stage('builder', 'major'), [big, small])).toMatchObject({ agentId: 'big', belowLevel: false });
+    expect(pickAgent(stage('builder', 'major'), [small])).toMatchObject({ agentId: 'small', belowLevel: true });
+    expect(pickHelper('asker', [big])).toMatchObject({ id: 'big' });
   });
 });
 
