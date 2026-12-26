@@ -70,7 +70,7 @@ As it comes, OpenCode 2 runs commands without asking. To make it Hub-controlled,
 
 ## Agent check
 
-`hub check <agent>` runs in a throwaway folder and uses a few short model turns:
+`/check <agent>`, or **Check** in the browser, runs in a throwaway folder and uses a few short model turns:
 
 1. Starts, and is signed in
 2. Calls a hub tool with a random value; the hub sees the value arrive
@@ -105,7 +105,7 @@ Built-in ones ship in `src/agents/`. Yours go in `<data folder>/agents/*.json` a
 - `signIn` is optional: the command shown when the agent needs you to sign in.
 - `models` is optional: a list of `{ "id", "level" }` that suggests a level for each model.
 - `notice` appears when the agent is added. Use it for data collection by free models.
-- `hub agents` lists what is defined and installed. `hub agents --all` also shows the public ACP registry with each agent's install command.
+- `/add` lists what is defined and installed. Showing the public ACP registry with install commands is not built.
 - The hub never downloads or installs an agent. It shows the command and you run it.
 
 ## ACP adapter

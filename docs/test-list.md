@@ -8,7 +8,7 @@ Owner's rule from 2026-12-26: don't run the tests after every change. Collect wh
 
 ## Next run: after the next major change
 
-Run on 2026-12-26, after crash recovery: full `npm test` (763 of 763), with a hub killed 20 times.
+Run on 2026-12-26, after crash recovery: full `npm test` (767 of 767), with a hub killed 20 times, and a final run with three real agents.
 
 Run on 2026-12-26, after the interfaces: full `npm test` (758 of 758) with new tests for joined sessions, commands, reconnecting and sign-in; the web interface in Chrome.
 

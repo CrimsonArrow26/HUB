@@ -252,15 +252,17 @@ const commands: Record<string, Command> = {
       const input = agentSettings(product, settings, context.state);
       const add = async (): Promise<Result> => {
         await context.api.addAgent(context.state.room.id, input);
-        return { lines: [`Added ${input.name}: ${input.roles.join(', ')}. ${product.control.labelText}`, ...(product.notice ? [product.notice] : [])] };
+        return { lines: [`Added ${input.name}: ${input.roles.join(', ')}. ${product.control.labelText}`] };
       };
-      if (!product.control.needsConfirmation) return add();
+      const { needsConfirmation } = product.control;
+      if (!needsConfirmation && !product.notice) return add();
+      const warning = [`${product.name}: ${product.control.labelText}`, `  ${product.control.meaning}`, `  ${product.control.reason}`, ...(product.control.check ? [] : [`  Check what the hub can control first with /check ${product.id}.`])];
       return {
-        lines: [`${product.name}: ${product.control.labelText}`, `  ${product.control.meaning}`, `  ${product.control.reason}`, ...(product.control.check ? [] : [`  Check what the hub can control first with /check ${product.id}.`])],
+        lines: [...(product.notice ? [product.notice] : []), ...(needsConfirmation ? warning : [])],
         ask: {
-          question: `Add ${input.name} with its own permissions?`,
+          question: `Add ${input.name}${needsConfirmation ? ' with its own permissions' : ''}?`,
           async yes() {
-            await context.api.confirmProduct(product.id, product.control.seen);
+            if (needsConfirmation) await context.api.confirmProduct(product.id, product.control.seen);
             return add();
           },
         },

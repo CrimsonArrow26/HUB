@@ -28,7 +28,9 @@ Your files, your logins, and your decision about what runs.
 | Secrets get committed | `.env*` and hub config files are never committed by the hub |
 | Tokens leak | Agent tokens stored hashed; none logged; all removed from command environments |
 | Agent text or command output fakes an approval prompt in the terminal | Control characters are stripped before display; approvals are drawn only from hub approval records |
-| Typing approves a command by accident | Approval keys work only with an empty input box, after 500 ms |
+| Typing approves a command by accident | Approval keys work only with an empty input box, after 500 ms, and not with Ctrl or Alt |
+| A long command hides how it starts, because a terminal shows only the end | It is shown in parts, and can be allowed only after the last one |
+| A program in the project folder has the name of one the hub starts | Windows programs are started by their full path |
 
 ## Known limits
 

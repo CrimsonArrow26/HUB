@@ -149,7 +149,11 @@ export function createApprovals(ctx: Ctx, { terminal, folder, env = process.env,
   const selectRunning = db.sql.prepare(
     "SELECT id, agent_id AS agentId, task_id AS taskId, background, started_at AS startedAt FROM runs WHERE status = 'running' ORDER BY rowid",
   );
-  const selectRuns = db.sql.prepare('SELECT id FROM runs WHERE room_id = ? ORDER BY rowid DESC LIMIT ?');
+  // However many came later, what still runs or waits must stay in sight.
+  const selectRuns = db.sql.prepare(`
+    SELECT id FROM runs WHERE room_id = ?1 AND (status IN ('running', 'awaiting_approval')
+      OR rowid IN (SELECT rowid FROM runs WHERE room_id = ?1 ORDER BY rowid DESC LIMIT ?2))
+    ORDER BY rowid DESC`);
   const selectAllowed = db.sql.prepare('SELECT command FROM allowed_commands WHERE project_path = ? ORDER BY command');
   const insertAllowed = db.sql.prepare('INSERT OR IGNORE INTO allowed_commands (project_path, command, created_at) VALUES (?, ?, ?)');
   const deleteAllowed = db.sql.prepare('DELETE FROM allowed_commands WHERE project_path = ? AND command = ?');

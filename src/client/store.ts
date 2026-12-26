@@ -111,7 +111,7 @@ function apply(state: RoomState, { type, data }: HubEvent): RoomState {
     case 'usage.updated':
       return { ...state, usage: data.usage as AgentUsage[] };
     case 'folder_turn.updated':
-      return { ...state, folder: { ...state.folder, holder: data.holder as FolderState['holder'], waiting: data.waiting as FolderState['waiting'] } };
+      return { ...state, folder: { isOpen: data.isOpen as boolean, holder: data.holder as FolderState['holder'], waiting: data.waiting as FolderState['waiting'] } };
     case 'turn.output':
       return { ...state, output: [...state.output, data as TurnOutput].slice(-KEEP_OUTPUT) };
     case 'approval.updated': {
@@ -123,7 +123,7 @@ function apply(state: RoomState, { type, data }: HubEvent): RoomState {
     case 'run.updated': {
       const run = data.run as Run;
       const isKnown = state.runs.some(({ id }) => id === run.id);
-      return { ...state, runs: isKnown ? put(state.runs, run) : [run, ...state.runs].slice(0, KEEP_RUNS) };
+      return { ...state, runs: isKnown ? put(state.runs, run) : [run, ...state.runs].filter(({ status }, index) => index < KEEP_RUNS || status === 'running' || status === 'awaiting_approval') };
     }
     case 'run.output':
       return { ...state, runs: state.runs.map((run) => (run.id === data.runId ? { ...run, outputBytes: Number(data.to) } : run)) };

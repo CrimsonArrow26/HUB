@@ -82,8 +82,8 @@ Reason...
 ## A terminal for every working agent
 
 - Each agent has a terminal pane, whatever product it is. When two or more are working, their panes appear side by side.
-- **Agents the hub starts:** the pane shows what they write, the tools they use, and live command output.
-- **Sessions you open:** the pane shows only what they do through the hub. Their own window stays with them.
+- **Agents the hub starts:** the pane shows what they write and the tools they use. Command output is live in the command's own view, `/run <id>` or **Commands**.
+- **Sessions you open** have no pane. Their own window shows their work, and the hub shows their messages, tasks and commands.
 
 ## Usage limits
 

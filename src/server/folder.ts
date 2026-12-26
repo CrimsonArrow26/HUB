@@ -224,6 +224,7 @@ export function createFolder(ctx: Ctx, options: FolderOptions = {}): Folder {
   function announce(roomId: string, turn?: number, result?: { commit: string | null; leftOut: LeftOut[] }): void {
     const row = holderRow(roomId);
     events.append(roomId, 'folder_turn.updated', {
+      isOpen: find(roomId)?.status === 'open',
       holder: row ? toTurn(row) : null,
       waiting: waitingRows(roomId).map(({ agentId, taskId, since }) => ({ agentId, taskId, since })),
       ...(result && { ended: { turn, commit: result.commit, leftOut: result.leftOut.slice(0, MAX_LISTED) } }),

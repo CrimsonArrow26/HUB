@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { exactText } from '../../shared/text.ts';
+import { nameOf } from '../../client/describe.ts';
 import type { RoomProps } from '../App.tsx';
 import { Button, Confirm, PageHead, Problem, useAction, useLoad } from '../ui.tsx';
 
@@ -53,7 +54,8 @@ export function Settings({ api, state }: RoomProps) {
           <section className="danger-zone">
             <h2>End work</h2>
             <p className="quiet prose">Puts the project folder back on your own branch. Work that isn't merged stays on the room's branch.</p>
-            <Button kind="danger" onClick={() => setClosing(true)}>End work in this folder</Button>
+            {folder.holder ? <p className="prose">{nameOf(state, folder.holder.agentId)} has the folder now. Wait until its turn ends, or stop it on the Agents page.</p>
+              : <Button kind="danger" onClick={() => setClosing(true)}>End work in this folder</Button>}
           </section>
         )}
       </div>
@@ -62,7 +64,7 @@ export function Settings({ api, state }: RoomProps) {
           const { branch, reason } = await api.closeRoom(room.id);
           setDone(reason ?? `The folder is back on your branch. The agents' work is on ${branch}.`);
         }}>
-          <p>The agent that is working loses its turn. Its unfinished work is saved.</p>
+          <p>Agents stop taking tasks. Unfinished tasks stay on the list.</p>
         </Confirm>
       )}
     </>

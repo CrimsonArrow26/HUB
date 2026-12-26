@@ -36,6 +36,8 @@ test('what the owner types does the work', async () => {
 
   const started = await type('/goal Add a cart\nwith a total');
   expect(started.lines!.join('\n')).toContain('changes only when you merge');
+  await settle();
+  expect(client.state()!.folder.isOpen).toBe(true);
   const [task] = tasks.list(room);
   expect(task).toMatchObject({ title: 'Add a cart', detail: 'Add a cart\nwith a total', assignedTo: bo.id });
   await settle();

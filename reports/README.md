@@ -4,6 +4,7 @@ One report for each finished piece of work, newest first. `progress.md` is the s
 
 | Report | Covers |
 |---|---|
+| [20](20-final-run.md) | Final run, review and README |
 | [19](19-crash-recovery.md) | Crash recovery |
 | [18](18-web-interface.md) | Web interface and merged test run |
 | [17](17-terminal-interface.md) | Terminal interface |

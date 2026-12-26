@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Api } from '../../client/api.ts';
 import { nameOf } from '../../client/describe.ts';
 import type { RoomState } from '../../client/store.ts';
@@ -10,18 +10,20 @@ import { Button, Problem, useAction } from '../ui.tsx';
 const SETTLE_MS = 500;
 
 export function Approvals({ api, state }: { api: Api; state: RoomState }) {
+  // When a request leaves, the next one moves up under the pointer, so all of them wait again.
+  const ids = state.approvals.map(({ id }) => id).join(' ');
   return (
     <section id="approvals" aria-label="Waiting for your approval" aria-live="polite">
-      {state.approvals.map((approval) => <Card key={approval.id} api={api} approval={approval} name={nameOf(state, approval.agentId)} />)}
+      {state.approvals.map((approval) => <Card key={approval.id} ids={ids} api={api} approval={approval} name={nameOf(state, approval.agentId)} />)}
     </section>
   );
 }
 
-function Card({ api, approval, name }: { api: Api; approval: Approval; name: string }) {
+function Card({ ids, api, approval, name }: { ids: string; api: Api; approval: Approval; name: string }) {
   const { run, isBusy, problem } = useAction();
   const [reason, setReason] = useState('');
   const shownAt = useRef(Infinity);
-  useEffect(() => void (shownAt.current = Date.now()), []);
+  useLayoutEffect(() => void (shownAt.current = Date.now()), [ids]);
   const decide = (decision: 'approve' | 'deny', more: { always?: boolean; reason?: string } = {}) => {
     if (Date.now() - shownAt.current >= SETTLE_MS) void run(() => api.decide(approval.id, decision, more));
   };

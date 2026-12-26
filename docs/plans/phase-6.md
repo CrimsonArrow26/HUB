@@ -28,7 +28,7 @@
 - [ ] `Esc leaves the output view without stopping the command`
 
 - [x] `every agent shows its control label, in words and not only colour`
-- [ ] `adding an Own permissions agent explains it and asks once`
+- [x] `adding an Own permissions agent explains it and asks once`
 
 - [ ] `two working agents get two panes; one gets none`
 - [ ] `panes fit side by side at 160 columns; at 60, Tab switches between them`

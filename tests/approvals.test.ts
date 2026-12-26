@@ -380,3 +380,11 @@ test('plain text keeps what is read and drops control codes', () => {
   ];
   for (const [raw, plain] of cases) expect(plainText(raw)).toBe(plain);
 });
+
+test('what still runs or waits stays in the list, however many commands came later', async () => {
+  const { ctx, approvals, room, ann, project } = await setup();
+  const add = ctx.db.sql.prepare("INSERT INTO runs (id, room_id, agent_id, command, cwd, status, created_at) VALUES (?, ?, ?, 'x', ?, ?, 0)");
+  for (const [id, status] of [['server', 'running'], ['old', 'exited'], ['asks', 'awaiting_approval'], ['new1', 'exited'], ['new2', 'exited']]) add.run(id!, room, ann, project, status!);
+  expect(approvals.runs(room, 2).map(({ id }) => id)).toEqual(['new2', 'new1', 'asks', 'server']);
+  ctx.db.sql.exec("UPDATE runs SET status = 'exited'");
+});

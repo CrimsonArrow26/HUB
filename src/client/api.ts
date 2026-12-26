@@ -28,7 +28,7 @@ export type JoinSteps = {
   addCommands: { product: string; command: string }[]; commandLine: string; instruction: string; commandInstruction: string;
 };
 export type MergeResult = { ok: boolean; reason?: string; commit?: string; unfinished?: { id: string; title: string; status: string }[] };
-export type HubStatus = { version: string; rooms: { id: string; name: string; projectPath: string; pausedReason: string | null; working: string[]; running: string[] }[] };
+export type HubStatus = { version: string; stopping: boolean; rooms: { id: string; name: string; projectPath: string; pausedReason: string | null; working: string[]; running: string[] }[] };
 export type ModelChanges = { model?: string | null; effort?: string | null; level?: Level };
 
 /** The hub refused, or can't be reached. The message is for the owner. */

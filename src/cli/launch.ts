@@ -8,6 +8,7 @@ import type { Config } from '../server/config.ts';
 
 const SERVER = fileURLToPath(new URL('../server/main.ts', import.meta.url));
 const START_TIMEOUT_MS = 20_000;
+const STOP_TIMEOUT_MS = 30_000;
 
 /** The running hub, or null. */
 export async function findHub({ port, dataDir }: Config): Promise<Api | null> {
@@ -27,10 +28,22 @@ export async function findHub({ port, dataDir }: Config): Promise<Api | null> {
   }
 }
 
+/** Waits for a hub that is stopping. False if it takes too long. */
+export async function waitUntilGone(config: Config): Promise<boolean> {
+  for (const end = Date.now() + STOP_TIMEOUT_MS; Date.now() < end; await sleep(100)) {
+    if (!(await findHub(config))) return true;
+  }
+  return false;
+}
+
 /** Starts the hub in the background if it isn't running. It goes on after this program ends. */
 export async function ensureHub(config: Config): Promise<{ api: Api; started: boolean }> {
   const running = await findHub(config);
-  if (running) return { api: running, started: false };
+  if (running) {
+    // Joining it now would leave the window without a hub in a moment.
+    if (!(await running.status().catch(() => null))?.stopping) return { api: running, started: false };
+    if (!(await waitUntilGone(config))) throw new Error('The hub is still stopping. Try again in a moment.');
+  }
   mkdirSync(config.dataDir, { recursive: true });
   const logFile = join(config.dataDir, 'hub.log');
   const log = openSync(logFile, 'a');

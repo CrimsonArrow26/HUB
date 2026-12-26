@@ -4,7 +4,7 @@ import type { Api } from '../../client/api.ts';
 import { nameOf } from '../../client/describe.ts';
 import type { RoomClient, RoomState } from '../../client/store.ts';
 import { complete, InputError, runInput, type Result, type View } from '../commands.ts';
-import { Approval, Question, type Answer } from './Approval.ts';
+import { Approval, approvalParts, Question, type Answer } from './Approval.ts';
 import { createFeed, localItem, timeOf, type FeedItem } from './feed.ts';
 import { turnLines } from '../../client/turns.ts';
 import { h } from './h.ts';
@@ -113,7 +113,7 @@ export function App({ api, client, welcome, openLink }: Props) {
     !run && view.kind === 'feed' && alone.length > 0
       ? h(Box, { flexDirection: 'column' }, ...alone.map((line, index) => h(Text, { key: index, dimColor: true, wrap: 'truncate' }, `${working[0]!.name}: ${line}`))) : null,
     state && approval && !ask
-      ? h(Approval, { request: approval, name: nameOf(state, approval.agentId), more: state.approvals.length - 1, hasText: value !== '', columns: width, onAnswer: answer }) : null,
+      ? h(Approval, { request: approval, name: nameOf(state, approval.agentId), more: state.approvals.length - 1, hasText: value !== '', columns: width, rows, onAnswer: answer }) : null,
     ask ? h(Question, {
       question: ask.question, hasText: value !== '', columns: width,
       onAnswer(yes) {
@@ -127,6 +127,7 @@ export function App({ api, client, welcome, openLink }: Props) {
       onChange(next) {
         // With an empty box, these keys answer the question above it.
         if (value === '' && (approval || ask) && /^[yna]$/i.test(next)) return;
+        if (value === '' && approval && !ask && /^m$/i.test(next) && approvalParts(approval, width, rows).length > 1) return;
         setValue(next);
         setProblem(null);
       },

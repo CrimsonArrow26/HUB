@@ -8,7 +8,7 @@ import { Join } from './AddAgent.tsx';
 
 export function Agents({ api, state }: RoomProps) {
   const { room, agents } = state;
-  const { value } = useLoad(() => api.products(), agents.length);
+  const { value } = useLoad(() => api.products(), agents.map(({ id, status }) => id + status).join());
   const [open, setOpen] = useState<string | null>(null);
   const now = useNow();
   const shown = agents.find(({ id }) => id === open);

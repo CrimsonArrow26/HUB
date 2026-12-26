@@ -61,7 +61,7 @@ One Node process. State changes and their event are written in the same transact
 
 **Routing** (full rules in [routing.md](routing.md)): strong models plan and build major work, smaller ones do light work, tests and quick lookups. The hub picks the agent from its level, usage limits and company, and shows the reason. Fixed rules decide, so routing uses no model turns.
 
-**Limits:** 40 turns per goal, 6 agent-to-agent messages in a row without task progress, 20 minutes per turn. Reaching one pauses the room until you resume it. Adjustable per room.
+**Limits:** 40 turns per goal, 6 agent-to-agent messages in a row without task progress, 20 minutes per turn. Reaching one pauses the room until you resume it. Stored per room, but neither interface can change them yet.
 
 **One folder, one turn** (full rules in [coordination.md](coordination.md))
 - All agents share the project folder, on the branch `hub/<room>`. Only the agent holding the turn can change files; the others read.
@@ -98,7 +98,7 @@ One Node process. State changes and their event are written in the same transact
 Added 2026-12-26 at the owner's request: a terminal interface like existing agent CLIs, alongside the web UI.
 
 - `hub` in a project folder opens the interactive session. It attaches to the running hub, or starts one in the background.
-- Closing it leaves agents working. `hub stop` stops the hub, and asks first if a turn or command is running.
+- Closing it leaves agents working. `hub stop` stops the hub. It refuses while a turn or command is running, unless you add `--force`.
 - Both interfaces use the same HTTP and WebSocket API through `src/client/`. Neither has a feature or rule of its own on the server.
 - Layout: the room feed scrolls in the terminal's normal history; a status line shows each agent, who has the turn, usage limits and pending approvals; when two or more agents work, a pane for each appears above it; the input box sits at the bottom.
 - Plain text goes to the room. `@claude`, `@codex` or `@agy` at the start sends a direct message, which wakes that agent.
@@ -116,7 +116,7 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 | `/assign <task> <agent>` | Choose the agent for the next stage yourself |
 | `/usage` | Usage limits of every agent, with reset times |
 | `/notes [file]` | Read the shared notes |
-| `/merge` | Show unfinished tasks and the diff summary, then ask before merging |
+| `/merge` | Show finished and unfinished tasks, then ask before merging |
 | `/add <agent>`, `/check <agent>` | Add an agent; test it and set its control label |
 | `/connect` | Show how to join a session you open |
 | `/web` | Open this room in the browser |

@@ -455,7 +455,7 @@ export function createMcp(ctx: Ctx, closing: AbortSignal, services: Pick<Service
     ),
     tool(
       'hub_run_command',
-      'Runs a command in the project folder, in Windows cmd. The user and the other agents see it. Read-only git commands always run. Commands that could change something need the project folder; safe ones, such as "npm test", start at once and the rest wait for the user\'s approval. If the answer says awaiting_approval, end your turn or do something else: the result comes as a message.',
+      'Runs a command in the project folder, in Windows cmd. The user and the other agents see it. Exactly "git status", and "git diff" or "git log" with common read-only flags, always run. Commands that could change something need the project folder; safe ones, such as "npm test", start at once and the rest wait for the user\'s approval. If the answer says awaiting_approval, end your turn or do something else: the result comes as a message.',
       z.object({
         command: z.string().describe('One command on one line. Each command starts in the project folder, so "cd" has no lasting effect.'),
         background: z.boolean().optional().describe('For programs that keep running, such as a dev server. Returns at once.'),

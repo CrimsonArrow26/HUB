@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 07:19 - Final run, review and README (Phase 8)
+- **Asked:** complete the project, with a report, commit and push for each piece
+- **Changed:** `README.md`; fixes in `src/cli/`, `src/client/`, `src/server/`, `src/web/pages/`; tests; docs. Report: `reports/20-final-run.md`
+- **Checked:** two tasks by three real agents, hub killed midway, merged from the browser; full tests 767 of 767; build passes
+- **Problems:** nine findings of an independent review and one from the run, all fixed
+- **Next:** try it on a real project; connect a real IDE; what remains is in `docs/test-list.md`
+
 ## 2026-12-26 06:53 - Crash recovery (Phase 8)
 - **Asked:** complete the project, with a report, commit and push for each piece
 - **Changed:** `src/server/recover.ts`, second migration, `process.ts`, `codex.ts`, `terminal.ts`, `main.ts`, crash and recovery tests, docs. Report: `reports/19-crash-recovery.md`

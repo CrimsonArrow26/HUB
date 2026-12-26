@@ -190,8 +190,10 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
 
     serveWeb(app);
 
+    let stopping = false;
     app.get('/api/status', () => ({
       version: VERSION,
+      stopping,
       rooms: rooms.list().map(({ id, name, projectPath, pausedReason }) => ({
         id, name, projectPath, pausedReason,
         working: rooms.agents(id).filter(({ status }) => status === 'working').map((agent) => agent.name),
@@ -199,6 +201,7 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
       })),
     }));
     app.post('/api/stop', (_request, reply) => {
+      stopping = true;
       reply.raw.once('finish', requestStop);
       return reply.code(202).send({ stopping: true });
     });

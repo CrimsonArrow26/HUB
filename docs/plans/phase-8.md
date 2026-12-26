@@ -15,7 +15,7 @@
 - [x] Kill a real hub process mid-turn, mid-claim and mid-command, 20 times in total at varied moments. Each time: no message lost, no task owned twice, no command run twice.
 
 ### Task 3: final check
-- [ ] Run the end-to-end check in `docs/design.md` with real agents, from the terminal UI and again from the web UI.
+- [x] Run the end-to-end check in `docs/design.md` with real agents, from the terminal UI and again from the web UI.
 
 ### Task 4: README
-- [ ] Setup, screenshots, architecture, measured results, known limits from `docs/security.md`. Only numbers that were measured.
+- [x] Setup, screenshots, architecture, measured results, known limits from `docs/security.md`. Only numbers that were measured.

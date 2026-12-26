@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { basename, relative, isAbsolute, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Api } from '../client/api.ts';
+import { systemProgram } from '../server/adapters/process.ts';
 
 const HELP = `Agent Hub: a room where coding agents from different products work on one project.
 
@@ -33,7 +34,7 @@ async function main(args: string[]): Promise<number> {
     args, allowPositionals: true, options: { json: { type: 'boolean' }, force: { type: 'boolean' } },
   });
   const [command, ...words] = positionals;
-  const [{ loadConfig }, { ensureHub, findHub }] = await Promise.all([import('../server/config.ts'), import('./launch.ts')]);
+  const [{ loadConfig }, { ensureHub, findHub, waitUntilGone }] = await Promise.all([import('../server/config.ts'), import('./launch.ts')]);
   const config = loadConfig(process.env);
 
   switch (command) {
@@ -77,7 +78,7 @@ async function main(args: string[]): Promise<number> {
         return fail(`Still running: ${busy.join(', ')}. Stopping the hub ends their current turn. Run "hub stop --force" to do it anyway.`);
       }
       await api.stopHub();
-      return say('The hub is stopping.');
+      return (await waitUntilGone(config)) ? say('The hub has stopped.') : fail('The hub is still stopping. It ends once its agents and commands have.');
     }
     default:
       return fail(`There is no command "${command}". Run "hub help" for the list.`, 2);
@@ -118,7 +119,8 @@ function findRoom<T extends { projectPath: string }>(rooms: T[], folder: string)
 
 function openLink(url: string): void {
   // Not through cmd, which would read the "&" in the address.
-  spawn('rundll32', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true }).on('error', () => {}).unref();
+  // With its full path, because Windows looks for a bare name in the project folder first.
+  spawn(systemProgram('rundll32.exe'), ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore', windowsHide: true, cwd: systemProgram('') }).on('error', () => {}).unref();
 }
 
 function say(text: string): number {
