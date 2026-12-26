@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - Use the protocol's own package for ACP
+`@agentclientprotocol/sdk` 2.16.1, Apache-2.0, from the protocol's maintainers. It supplies the message types and connection handling. The hub reads the agent's output itself, because the package logs lines it can't read. Alternative: write the protocol by hand, which would have to follow every change to it.
+
 ## 2026-12-26 - Tests run together after major changes
 Owner's choice, to save time. Checks collect in `docs/test-list.md` and similar ones are merged. The build still runs before each commit. The cost is that a fault can reach GitHub before the next full run, so the log says when tests were not run.
 

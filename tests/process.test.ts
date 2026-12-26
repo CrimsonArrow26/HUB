@@ -8,6 +8,7 @@ import {
   cleanEnv,
   findProgram,
   MAX_LINE_LENGTH,
+  openProcess,
   runProcess,
   stopTree,
   type ProcessOptions,
@@ -15,7 +16,8 @@ import {
 import type { TurnEvent, TurnInput, Usage } from '../src/server/adapters/types.ts';
 
 const agent = join(import.meta.dirname, 'fixtures', 'fake-agent.mjs');
-const token = 'hubTOKEN_0123456789-abcdefghijklmnopqrstuvw';
+// As long as a real one.
+const token = `not-a-real-token_${['0123456789', 'qrstuvwxyz', 'ABCDEF'].join('')}`;
 const base64 = (text: string | Buffer) => Buffer.from(text).toString('base64');
 
 // One folder for the whole file: the shared helper cleans up per test, which concurrent tests can't use.
@@ -160,6 +162,44 @@ describe.concurrent('stopping', () => {
 
   test('a very long timeout does not fire at once', async () => {
     expect(await runAgent(['args'], { timeoutMs: 2 ** 40 })).toMatchObject({ code: 0, timedOut: false });
+  });
+});
+
+describe.concurrent('open input', () => {
+  const converse = (args: string[], onLine: (line: string) => void) =>
+    openProcess({ file: process.execPath, args, cwd: root, env: process.env, onLine, secrets: [token] });
+  const echo = "process.stdin.on('data', (data) => { process.stdout.write(`got ${data}`); process.stderr.write(`err ${data}`); })";
+
+  test('lines go back and forth until the input is closed', async () => {
+    const lines: string[] = [];
+    const next = (count: number) => expect.poll(() => lines.length, { timeout: 10_000 }).toBe(count);
+    const program = await converse(['-e', echo], (line) => lines.push(line));
+    program.write('one\n');
+    await next(1);
+    program.write(`two ${token}\n`);
+    await next(2);
+    expect(lines).toEqual(['got one', 'got two [redacted]']);
+    // It finishes by itself, well within the time it is given.
+    await program.stop(20_000);
+    expect(await program.exited).toEqual({ code: 0, stderrTail: 'err one\nerr two [redacted]\n', failure: undefined });
+    program.write('too late');
+    await program.stop();
+    expect(isAlive(program.pid)).toBe(false);
+  });
+
+  test('stop ends the whole tree, also when onLine throws or the program ignores its closed input', async () => {
+    const start = async (onLine: () => void) => {
+      const found = Promise.withResolvers<{ pid: number; childPid: number }>();
+      const program = await converse([agent, 'tree'], (line) => (found.resolve(JSON.parse(line)), onLine()));
+      return { program, pids: await found.promise };
+    };
+    const stopped = await start(() => {});
+    await Promise.all([stopped.program.stop(100), stopped.program.stop()]);
+    const failed = await start(() => { throw new Error('bad line'); });
+    expect((await failed.program.exited).failure).toEqual(new Error('bad line'));
+    for (const { pids } of [stopped, failed]) await Promise.all([expectGone(pids.pid), expectGone(pids.childPid)]);
+    const error = await openProcess({ file: `missing-${token}`, args: [], cwd: root, env: {}, onLine() {}, secrets: [token] }).catch(String);
+    expect(error).toBe('Error: "missing-[redacted]" was not found on PATH.');
   });
 });
 

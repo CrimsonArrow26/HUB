@@ -1,0 +1,12 @@
+{
+  "id": "claude",
+  "name": "Claude Code",
+  "connect": "native",
+  "command": "claude",
+  "models": [
+    { "id": "fable", "level": "strong" },
+    { "id": "opus", "level": "strong" },
+    { "id": "sonnet", "level": "standard" },
+    { "id": "haiku", "level": "light" }
+  ]
+}

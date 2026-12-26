@@ -1,0 +1,7 @@
+{
+  "id": "copilot",
+  "name": "GitHub Copilot CLI",
+  "connect": "acp",
+  "command": "copilot",
+  "args": ["--acp"]
+}

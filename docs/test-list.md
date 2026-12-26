@@ -30,7 +30,8 @@ Uses the owner's limits, so each product gets as few turns as possible.
 | Antigravity: one full turn through the hub, then resumed without the turn and asked to edit a file | Sessions, and edit rights really ending with the turn |
 | Antigravity without a model turn where possible: project paths with brackets or accents, a link out of the project, the same path on another drive, personal skills, hub tools not on its list | Its permission rules |
 | Real output when signed out or out of quota, when it happens | Pausing with the right reason |
-| OpenCode through ACP with a free model | The general agent connection |
+| OpenCode through ACP with a free model: hub tool call, resume after an idle stop, model choice, cancel, a permission request that shows its command, and nothing left running after the hub closes | The general agent connection |
+| Finding the built-in agents that are installed on this PC | Agent definitions |
 
 ## Before release
 

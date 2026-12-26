@@ -78,6 +78,8 @@ Built-in ones ship in `src/agents/`. Yours go in `<data folder>/agents/*.json` a
 
 - `connect` is `native`, `acp`, `mcp` or `command`. `id` uses lowercase letters, digits and hyphens.
 - The hub runs only the program named here, without a shell. Projects can't supply definitions, so a cloned repo can't make the hub run something.
+- `command` is a full path or a bare name, and is needed for `native` and `acp`. Unknown fields are reported as mistakes.
+- `signIn` is optional: the command shown when the agent needs you to sign in.
 - `models` is optional: a list of `{ "id", "level" }` that suggests a level for each model.
 - `notice` appears when the agent is added. Use it for data collection by free models.
 - `hub agents` lists what is defined and installed. `hub agents --all` also shows the public ACP registry with each agent's install command.
@@ -88,5 +90,6 @@ Built-in ones ship in `src/agents/`. Yours go in `<data folder>/agents/*.json` a
 - One process per agent, kept between turns and stopped after 10 idle minutes or when the room pauses.
 - Next turn: `session/resume` if offered, otherwise `session/load` with replayed history ignored, otherwise a new session that starts with a summary of the room.
 - The hub's MCP server goes in `session/new`: by HTTP if the agent supports it, otherwise as the local `hub mcp` program, which every ACP agent must support.
-- The hub offers no ACP terminal, so agents without a shell use `hub_run_command`. File access through ACP is limited to the project folder, and writing needs the turn.
+- The hub offers no ACP terminal, so agents without a shell use `hub_run_command`. File access through ACP is limited to the project folder, and writing needs the turn. Requests that go through a link are refused.
+- If a session can't be reopened for any reason, a new one starts with the summary.
 - `auth_required` pauses the agent and shows how to sign in. The hub never handles the login itself.

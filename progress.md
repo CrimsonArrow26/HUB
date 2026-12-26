@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 05:40 - Connecting any agent (Phase 4 tasks 1 and 2)
+- **Asked:** the hub should work with any agent, not only the main three
+- **Changed:** `src/server/definitions.ts`, `src/agents/*.json`, `src/server/adapters/{acp,process}.ts`, tests, docs; added `@agentclientprotocol/sdk`. Report: `reports/09-any-agent.md`
+- **Checked:** build passes; 59 of 60 tests passed at first, 60 of 60 after correcting the test. Not run again after small later edits. Full tests not run
+- **Problems:** no real ACP agent has run through it yet; Cursor, Cline, Kilo and Goose have no confirmed start command
+- **Next:** a real OpenCode run, then the agent check
+
 ## 2026-12-26 05:39 - Folder turns and commits (Phase 3 task 1)
 - **Asked:** one shared folder where only one agent has its turn, instead of a copy per agent
 - **Changed:** `src/server/{folder,git}.ts`, `tests/folder.test.ts`, docs. Report: `reports/08-folder-turns.md`

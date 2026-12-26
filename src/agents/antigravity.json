@@ -1,0 +1,16 @@
+{
+  "id": "antigravity",
+  "name": "Antigravity",
+  "connect": "native",
+  "command": "agy",
+  "models": [
+    { "id": "gemini-4-hydrogen-low", "level": "standard" },
+    { "id": "gemini-4-hydrogen-medium", "level": "standard" },
+    { "id": "gemini-4-hydrogen-high", "level": "standard" },
+    { "id": "gemini-4-hydrogen-xhigh", "level": "standard" },
+    { "id": "gemini-helium-low", "level": "light" },
+    { "id": "gemini-helium-medium", "level": "light" },
+    { "id": "gemini-helium-high", "level": "light" },
+    { "id": "gemini-helium-xhigh", "level": "light" }
+  ]
+}

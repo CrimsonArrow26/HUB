@@ -115,6 +115,94 @@ export async function runProcess(options: ProcessOptions): Promise<ProcessResult
   return promise;
 }
 
+export type OpenProcessOptions = Pick<ProcessOptions, 'file' | 'args' | 'cwd' | 'env' | 'onLine' | 'secrets'>;
+
+export type OpenProcess = {
+  pid: number;
+  /** Sends text to the program's input. Does nothing once the input is closed. */
+  write(text: string): void;
+  /**
+   * Closes the input, gives the program `graceMs` to finish by itself, then ends it with everything it
+   * started. Without a grace period nothing it started is left behind; a program that exits by itself
+   * can leave children that the hub can't find. Settles once the program has gone.
+   */
+  stop(graceMs?: number): Promise<void>;
+  /** Settles once the program has gone, for whatever reason. `failure` is what `onLine` threw. */
+  exited: Promise<{ code: number | null; stderrTail: string; failure?: unknown }>;
+};
+
+/** Starts a program whose input stays open, for a conversation in lines. Whoever starts it must stop it. */
+export async function openProcess(options: OpenProcessOptions): Promise<OpenProcess> {
+  const secrets = (options.secrets ?? []).filter(Boolean).sort((a, b) => b.length - a.length);
+  let child: ChildProcessWithoutNullStreams;
+  try {
+    child = await start(options.file, options.args, options.cwd, options.env);
+  } catch (error) {
+    throw new Error(redact(error instanceof Error ? error.message : String(error), secrets));
+  }
+
+  const { promise: exited, resolve: settle } = Promise.withResolvers<Awaited<OpenProcess['exited']>>();
+  const gone = new Promise<void>((done) => child.once('exit', () => done()));
+  let failure: unknown;
+  let stopping: Promise<void> | undefined;
+
+  const lines = createLineSplitter(secrets, (line) => {
+    if (failure) return;
+    try {
+      options.onLine(line);
+    } catch (error) {
+      failure = error ?? new Error('onLine failed.');
+      void stop();
+    }
+  });
+  const stderr = createTail(secrets);
+  child.stdout.setEncoding('utf8').on('data', lines.push);
+  child.stderr.setEncoding('utf8').on('data', stderr.push);
+  for (const stream of child.stdio) stream?.on('error', () => {});
+  child.on('error', () => {});
+
+  function stop(graceMs = 0): Promise<void> {
+    return (stopping ??= end(graceMs));
+  }
+
+  async function end(graceMs: number): Promise<void> {
+    child.stdin.end();
+    if (graceMs > 0) {
+      const { promise: late, resolve: expire } = Promise.withResolvers<void>();
+      const timer = setTimeout(expire, Math.min(graceMs, MAX_TIMER_MS));
+      await Promise.race([gone, late]);
+      clearTimeout(timer);
+    }
+    if (!hasExited(child)) await stopTree(child.pid!).catch(() => void child.kill());
+    await exited;
+  }
+
+  let finished = false;
+  function finish(): void {
+    if (finished) return;
+    finished = true;
+    for (const stream of child.stdio) stream?.destroy();
+    lines.end();
+    settle({ code: child.exitCode, stderrTail: stderr.text(), failure });
+  }
+  void gone.then(() => {
+    const grace = setTimeout(finish, PIPE_GRACE_MS);
+    child.once('close', () => {
+      clearTimeout(grace);
+      finish();
+    });
+  });
+
+  return {
+    pid: child.pid!,
+    write(text) {
+      if (child.stdin.writable) child.stdin.write(text);
+    },
+    stop,
+    exited,
+  };
+}
+
 /**
  * Ends a process and everything it started. Call it only for a process you started that hasn't been
  * seen to exit: Windows reuses PIDs. It can't find children whose own parent has already gone.

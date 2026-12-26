@@ -4,6 +4,7 @@ One report for each finished piece of work, newest first. `progress.md` is the s
 
 | Report | Covers |
 |---|---|
+| [09](09-any-agent.md) | Connecting any agent |
 | [08](08-folder-turns.md) | Folder turns and commits |
 | [07](07-antigravity.md) | Antigravity connection |
 | [06](06-notes-and-usage.md) | Shared notes and usage limits |

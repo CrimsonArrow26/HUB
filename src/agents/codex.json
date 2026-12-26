@@ -1,0 +1,13 @@
+{
+  "id": "codex",
+  "name": "Codex",
+  "connect": "native",
+  "command": "codex",
+  "models": [
+    { "id": "gpt-6.3-astra", "level": "strong" },
+    { "id": "gpt-6.2-astra", "level": "strong" },
+    { "id": "gpt-6-astra", "level": "strong" },
+    { "id": "gpt-6.2-sol", "level": "standard" },
+    { "id": "gpt-6-luna", "level": "light" }
+  ]
+}

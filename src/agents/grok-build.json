@@ -1,0 +1,8 @@
+{
+  "id": "grok-build",
+  "name": "Grok Build",
+  "connect": "acp",
+  "command": "grok",
+  "args": ["agent", "stdio"],
+  "signIn": "grok login"
+}

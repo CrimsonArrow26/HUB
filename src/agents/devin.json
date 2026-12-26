@@ -1,0 +1,7 @@
+{
+  "id": "devin",
+  "name": "Devin",
+  "connect": "acp",
+  "command": "devin",
+  "args": ["acp"]
+}

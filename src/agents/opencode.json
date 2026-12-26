@@ -1,0 +1,9 @@
+{
+  "id": "opencode",
+  "name": "OpenCode",
+  "connect": "acp",
+  "command": "opencode",
+  "args": ["acp"],
+  "signIn": "opencode auth login",
+  "notice": "Free models may keep your prompts and code, and some use them for training."
+}
