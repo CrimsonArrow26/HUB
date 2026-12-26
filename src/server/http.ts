@@ -8,6 +8,7 @@ import fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { agentModes, HubError, levels, noteFiles, roles, sizes, type HubErrorCode, type Message } from '../shared/types.ts';
 import type { Auth, Identity } from './auth.ts';
+import { buildId } from './build.ts';
 import { createMcp, parseInput, recipientId } from './mcp.ts';
 import { createMessages } from './messages.ts';
 import { createNotes } from './notes.ts';
@@ -193,8 +194,11 @@ export function buildServer(ctx: Ctx & { auth: Auth }, services: Services, reque
     serveWeb(app);
 
     let stopping = false;
+    // Read once, because the files can change while this hub runs.
+    const build = buildId();
     app.get('/api/status', () => ({
       version: VERSION,
+      build,
       stopping,
       rooms: rooms.list().map(({ id, name, projectPath, pausedReason }) => ({
         id, name, projectPath, pausedReason,

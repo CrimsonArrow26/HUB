@@ -44,7 +44,8 @@ async function main(args: string[]): Promise<number> {
     case undefined:
     case 'dashboard': {
       if (!process.stdin.isTTY || !process.stdout.isTTY) return say(HELP);
-      const { api, started } = await ensureHub(config);
+      const { api, started, notice } = await ensureHub(config);
+      if (notice) say(notice);
       const folder = findRoom(await api.rooms(), process.cwd())?.projectPath ?? process.cwd();
       const [{ askTrust }, { confirm }] = await Promise.all([import('./trust.ts'), import('./confirm.ts')]);
       if (!(await askTrust({ folder, dataDir: config.dataDir, confirm, say }))) {
@@ -56,7 +57,8 @@ async function main(args: string[]): Promise<number> {
     }
     case 'app':
     case 'web': {
-      const { api } = await ensureHub(config);
+      const { api, notice } = await ensureHub(config);
+      if (notice) say(notice);
       const room = findRoom((await api.status()).rooms, process.cwd());
       const { path } = await api.signInLink();
       openLink(`${api.url}${path}${room ? `&room=${room.id}` : ''}`, command === 'app');

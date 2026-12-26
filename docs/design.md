@@ -130,6 +130,8 @@ Added 2026-12-26 at the owner's request: a terminal interface like existing agen
 | `/web` | Open this room in the browser |
 | `/help`, `/quit` | Help; close the interface |
 
+The hub goes on after the window closes, so it can still run earlier code after an update. `GET /api/status` carries an id of the server's code; `hub`, `hub web` and `hub app` compare it with the files and restart the hub if nothing is running in it.
+
 For scripts: `hub status --json`, `hub send @claude "text"`, `hub stop`. When output isn't a terminal, `hub` prints help and exits instead of drawing.
 
 Built with `ink` (React for terminals), approved by the owner on 2026-12-26.

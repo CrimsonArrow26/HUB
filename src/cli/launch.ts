@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createApi, type Api, ApiError } from '../client/api.ts';
+import { buildId } from '../server/build.ts';
 import type { Config } from '../server/config.ts';
 
 const SERVER = fileURLToPath(new URL('../server/main.ts', import.meta.url));
@@ -36,12 +37,25 @@ export async function waitUntilGone(config: Config): Promise<boolean> {
   return false;
 }
 
-/** Starts the hub in the background if it isn't running. It goes on after this program ends. */
-export async function ensureHub(config: Config): Promise<{ api: Api; started: boolean }> {
+/**
+ * Starts the hub in the background if it isn't running. It goes on after this program ends. One that runs earlier
+ * code is replaced, unless that would interrupt something. `notice` tells the owner about either.
+ */
+export async function ensureHub(config: Config): Promise<{ api: Api; started: boolean; notice?: string }> {
   const running = await findHub(config);
+  let notice: string | undefined;
   if (running) {
-    // Joining it now would leave the window without a hub in a moment.
-    if (!(await running.status().catch(() => null))?.stopping) return { api: running, started: false };
+    const status = await running.status().catch(() => null);
+    // Joining one that is stopping would leave the window without a hub in a moment.
+    if (status && !status.stopping) {
+      if (status.build === buildId()) return { api: running, started: false };
+      const busy = status.rooms.flatMap(({ working, running: commands }) => [...working, ...commands]);
+      if (busy.length > 0) {
+        return { api: running, started: false, notice: `The hub still runs an earlier version, so some things may not work. It restarts by itself the next time you open it, once these have finished: ${busy.join(', ')}.` };
+      }
+      await running.stopHub();
+      notice = 'Agent Hub was updated, so the hub was restarted.';
+    }
     if (!(await waitUntilGone(config))) throw new Error('The hub is still stopping. Try again in a moment.');
   }
   mkdirSync(config.dataDir, { recursive: true });
@@ -59,7 +73,7 @@ export async function ensureHub(config: Config): Promise<{ api: Api; started: bo
       if (exited) throw error;
       return null;
     });
-    if (api) return { api, started: !exited };
+    if (api) return { api, started: !exited && !notice, notice };
   }
   throw new Error(`The hub did not start. Its log is ${logFile}.`);
 }

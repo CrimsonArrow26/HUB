@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - The hub restarts itself after an update
+The owner's window met a hub from before an update and got an error. An id made from the server's own files shows the difference; a version number would have to be raised by hand at every change. A hub with working agents or running commands is left alone, with a notice, as `hub stop` does.
+
 ## 2026-12-26 - A message from the owner always gets an answer
 Before, plain text woke nobody, nothing ran until `/goal` or `/start`, and an agent with its own permissions couldn't answer without a task. The owner typed a request four times and heard nothing. Now one agent answers plain text, and typing starts the room. Waking every agent for each message was the alternative; it uses every account's limit and brings several answers, so that is what `@all` is for. The folder turn can now be without a task. A hidden task for every question was the alternative, but it would fill the task list. SQLite removes the two `NOT NULL` rules in place, so no table is rebuilt.
 
