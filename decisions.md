@@ -1,5 +1,8 @@
 # Decisions
 
+## 2026-12-26 - MIT licence
+The owner wants the project to be open source. MIT is short, widely known and fits the packages used. Alternatives: Apache-2.0 (adds a patent grant, longer) and GPL-3.0 (changed versions that are shared must stay open). Chosen as the default; the owner can change it before the repository becomes public.
+
 ## 2026-12-26 - Background commands change owner, hidden programs end
 Owner's choice: programs an agent leaves running pass to another agent. This covers commands started in the shared terminal, which the owner has seen and whose output everyone can read. Programs an agent starts outside it are still ended with the agent: passing those on would keep something running that nobody approved.
 

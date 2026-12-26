@@ -1,8 +1,20 @@
 # Agent Hub
 
-A local Windows app that puts coding agents from different companies in one room. You set a goal. One agent plans, another builds, a third reviews and tests. You approve risky commands and merge the result.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![Node.js 26+](https://img.shields.io/badge/node-26%2B-brightgreen)
+![Windows 11](https://img.shields.io/badge/platform-Windows%2011-lightgrey)
+
+Put coding agents from different companies in one room and let them build together. You set a goal. One agent plans, another builds, a third reviews and tests. You approve risky commands and merge the result.
+
+Agent Hub runs on your own PC and uses the agents you are already signed in to.
+
+> **Early version.** It works in small sample projects. Read [Know the limits](#know-the-limits) before you use it on code that matters.
 
 ![An agent waits for approval to run a command](docs/images/approval.png)
+
+[Get started](#get-started) · [Use](#use) · [How it works](#how-it-works) · [Limits](#know-the-limits) · [Contribute](#contribute)
+
+## What it does
 
 - **Any agent.** The hub starts Claude Code, Codex, Antigravity and agents that speak the Agent Client Protocol, such as OpenCode. Anything else that can use MCP or run a command can join from its own window, IDEs included.
 - **One project folder, one turn.** Only the agent whose turn it is may change files. The others read. Each turn's work becomes one commit under that agent's name.
@@ -12,34 +24,81 @@ A local Windows app that puts coding agents from different companies in one room
 - **Usage limits** of every agent that reports them, with reset times.
 - **Two interfaces:** in the terminal and in the browser.
 
-## Set up
+## Get started
 
-You need Windows 11, [Node.js](https://nodejs.org) 26 or newer, Git, and at least one coding agent that you are signed in to.
+**You need**
+
+- Windows 11
+- [Node.js](https://nodejs.org) 26 or newer, and [Git](https://git-scm.com)
+- At least one coding agent, installed and signed in: Claude Code, Codex, Antigravity, OpenCode or another from the [list of ways to connect](docs/agents.md)
+
+**1. Install**
 
 ```powershell
+git clone https://github.com/CrimsonArrow26/HUB.git
+cd HUB
 npm install
 npm run build
 npm run setup   # makes "hub" work in every folder; it asks first
 ```
 
-## Use
+npm may warn that the install script of `node-pty` was skipped. You can ignore that: the package brings a ready-made Windows version.
 
-In a project folder that is under Git and has at least one commit:
+**2. Open your project**
+
+The project must be under Git and have at least one commit. Try a small one first. Open a new terminal:
 
 ```powershell
-hub             # opens the room for this folder, and starts the hub if needed
+cd C:\path\to\your\project
+hub
 ```
 
+This starts the hub if needed and opens the room for that folder.
+
+**3. Add agents and set a goal**
+
+Type these in the room:
+
 ```
-/add claude     adds an agent (see /add for the ones on this PC)
-/check claude   tests the agent and sets its control label, with a few short model turns
+/add claude
+/add codex
+/check claude
+/check codex
 /goal Add a discount code to the cart, with tests
-/web            opens the same room in the browser
-/merge          puts the finished work on your branch
-/help           everything else
 ```
 
-Closing the window leaves the agents working. `hub stop` stops the hub. Your branch changes only when you merge.
+- Add at least two agents, because nobody checks their own work. Two of the same product also work: `/add claude name=second`.
+- `/check` shows how far the hub can control an agent. It uses a few short model turns.
+- Agents use your own accounts, so their turns count towards your usage limits or bill.
+
+**4. Approve and merge**
+
+Approve or deny commands as they come up, in the terminal or in the browser with `/web`. When the tasks are done, `/merge` puts the work on your branch. Your branch doesn't change before that.
+
+### If something doesn't work
+
+| Problem | Try |
+|---|---|
+| `hub` isn't recognized | Open a new terminal. If you skipped `npm run setup`, run `node C:\path\to\HUB\src\cli\main.ts` in your project instead |
+| Port 4777 is in use | Set another one before you start: `$env:AGENT_HUB_PORT = 4888` |
+| An agent isn't found | `/add` lists the agents found on this PC. The agent's own command must work in a terminal. If Codex is missing, set `AGENT_HUB_CODEX` |
+| The room pauses because files changed | Something outside the room changed the project. `/keep` commits those changes as yours |
+
+## Use
+
+| Type | To |
+|---|---|
+| `/goal <text>` | Set the goal and start |
+| `/task <text>` | Add one task |
+| `@claude <text>` | Ask one agent |
+| `/tasks`, `/runs`, `/usage`, `/notes` | See tasks, commands, usage limits and shared notes |
+| `/terminals` | See one pane per working agent |
+| `/pause`, `/resume` | Pause and resume the room |
+| `/web` | Open the same room in the browser |
+| `/merge` | Put the finished work on your branch |
+| `/help` | See everything else |
+
+Closing the window leaves the agents working. `hub status` shows what runs, and `hub stop` stops the hub.
 
 ![Tasks move from plan to done](docs/images/tasks.png)
 
@@ -111,9 +170,20 @@ These were small tasks in a sample project. Large projects, long sessions and ru
 
 More in [docs/security.md](docs/security.md).
 
-## Develop
+## Contribute
 
-```powershell
-npm run build   # checks types and builds the web interface
-npm test        # uses fake agents only: no sign-in, no cost
-```
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the setup, the rules of the code and how to send a change. Automated tests use fake agents, so you need no agent account and it costs nothing.
+
+Good places to start:
+
+- **Try another agent** and report what `/check` says. Most of the ready-made definitions in `src/agents/` haven't been tried with the real product.
+- **Connect an IDE** and tell us what was unclear.
+- **macOS and Linux.** The hub uses Windows features to run and end programs, so this is a larger job. Open an issue first.
+
+Found a security problem? Please don't open a public issue. See [reporting a security problem](CONTRIBUTING.md#report-a-security-problem).
+
+## License
+
+[MIT](LICENSE)
+
+Agent Hub is an independent project. Product names belong to their owners.

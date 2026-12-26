@@ -1,5 +1,12 @@
 # Progress
 
+## 2026-12-26 12:30 - Ready for open source
+- **Asked:** a README fit for open source contribution, and how to run the project
+- **Changed:** `README.md` rewritten around a first run; new `CONTRIBUTING.md` and `LICENSE` (MIT); licence in `package.json`
+- **Checked:** in a fresh clone, install and build pass, the hub starts, the web page loads, and the 24 terminal tests pass. No code changed, so the full tests weren't run again
+- **Problems:** every commit carries the owner's email address, which becomes visible when the repository is public
+- **Next:** the owner decides on the email address and makes the repository public
+
 ## 2026-12-26 12:05 - Programs pass to another agent
 - **Asked:** set up `hub` for every folder; pass leftover programs to another available agent
 - **Changed:** `src/server/approvals.ts` changes the owner of background commands, `mcp.ts` texts, a test, docs. Report: `reports/23-passing-programs-on.md`. `npm link` run on this PC
